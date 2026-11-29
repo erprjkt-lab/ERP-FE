@@ -45,6 +45,9 @@ export interface SimpleMasterListProps<T extends { id: string }> {
    *  list belongs to a different module than the page hosting it (e.g. the
    *  inspection-parameters drawer opened from the BOM page). */
   moduleKey?: string
+  /** Fires whenever the add/edit drawer opens — lets a page hold its form's
+   *  dropdown lookups until the form is actually used. */
+  onOpen?: () => void
 }
 
 export function SimpleMasterList<T extends { id: string }>({
@@ -68,6 +71,7 @@ export function SimpleMasterList<T extends { id: string }>({
   pagination,
   embedded = false,
   moduleKey,
+  onOpen,
 }: SimpleMasterListProps<T>) {
   const { modal, message } = App.useApp()
   const route = usePagePermission()
@@ -82,6 +86,7 @@ export function SimpleMasterList<T extends { id: string }>({
     setEditing(null)
     form.resetFields()
     setOpen(true)
+    onOpen?.()
   }
 
   const openEdit = (record: T) => {
@@ -89,6 +94,7 @@ export function SimpleMasterList<T extends { id: string }>({
     form.resetFields()
     form.setFieldsValue(getInitialValues ? getInitialValues(record) : record)
     setOpen(true)
+    onOpen?.()
   }
 
   const handleOk = async () => {

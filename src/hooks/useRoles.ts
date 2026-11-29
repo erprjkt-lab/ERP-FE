@@ -6,12 +6,15 @@ import type {
   SyncRolePermissionsPayload,
   UpdateRolePayload,
 } from '@/types/api/rbac'
+import type { LookupOptions } from '@/hooks/usePagedLookup'
 
-export function useRoles() {
-  return useQuery({
-    queryKey: ['roles'],
-    queryFn: async () => (await listRoles()).data,
+export function useRoles(page = 1, perPage = 100, { search, enabled = true }: LookupOptions = {}) {
+  const query = useQuery({
+    queryKey: ['roles', page, perPage, search ?? ''],
+    queryFn: () => listRoles(page, perPage, search),
+    enabled,
   })
+  return { ...query, data: query.data?.data, meta: query.data?.meta }
 }
 
 export function useCreateRole() {

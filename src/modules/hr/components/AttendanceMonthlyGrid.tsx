@@ -11,7 +11,7 @@ import type { ApiMonthlyAttendanceRow } from '@/types/api/hr'
 import { ATTENDANCE_STATUSES, ATTENDANCE_STATUS_BY_CODE } from '../constants'
 import { useMonthlyAttendance } from '../hooks/useAttendance'
 import { useDepartments } from '../hooks/useDepartments'
-import { useEmployees } from '../hooks/useEmployees'
+import { useAllEmployees } from '../hooks/useEmployees'
 
 /** One day cell: the status letter in its colour, or the dotted placeholder that
  *  says nobody marked this employee that day (ERP-BE sends '' for those — there
@@ -66,7 +66,7 @@ export const AttendanceMonthlyGrid: FC = () => {
   const [employeeId, setEmployeeId] = useState<string>()
 
   const { data: departments = [] } = useDepartments()
-  const { data: employees = [] } = useEmployees()
+  const { data: employees = [] } = useAllEmployees()
   const { data: report, isLoading } = useMonthlyAttendance({
     month: month.month() + 1,
     year: month.year(),
@@ -112,9 +112,7 @@ export const AttendanceMonthlyGrid: FC = () => {
         return (
           <div>
             <div style={{ fontWeight: 600, fontSize: 13 }}>{nameFor(row)}</div>
-            <div style={{ fontSize: 11, color: '#64748B' }}>
-              {employee?.department?.name ?? '—'}
-            </div>
+            <div style={{ fontSize: 11, color: '#64748B' }}>{employee?.departmentName ?? '—'}</div>
           </div>
         )
       },

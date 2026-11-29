@@ -10,7 +10,9 @@ import type { TableColumnsType } from 'antd'
 import type { FC } from 'react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { usePagePermission } from '@/hooks/usePagePermission'
+import { useServerPagination } from '@/hooks/useServerPagination'
 import { DataTable } from '@/components/ui/DataTable'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { StatusBadge } from '@/components/ui/StatusBadge'
@@ -22,6 +24,9 @@ import { useDeleteEmployee, useEmployees } from '../hooks/useEmployees'
 import { useHRStore } from '../store/hrStore'
 import { getDepartmentColor } from '../utils/departmentColor'
 import { getErrorMessage } from '@/api/client'
+import { listEmployees } from '@/api/employees'
+import { fetchAllPages } from '@/api/fetchAllPages'
+import { downloadCsv, toCsv } from '@/modules/reports/utils/exportCsv'
 
 const getColumns = (colorTextDescription: string): TableColumnsType<Employee> => [
   {
@@ -45,12 +50,12 @@ const getColumns = (colorTextDescription: string): TableColumnsType<Employee> =>
   },
   {
     title: 'Department',
-    dataIndex: ['department', 'name'],
+    dataIndex: 'departmentName',
     key: 'department',
   },
   {
     title: 'Designation',
-    dataIndex: ['designation', 'title'],
+    dataIndex: 'designationName',
     key: 'designation',
   },
   {
@@ -102,7 +107,24 @@ export const EmployeeList: FC = () => {
   const { token } = antTheme.useToken()
   const [drawerState, setDrawerState] = useState<{ mode: 'add' } | { mode: 'edit'; id: string }>()
   const { employeeListFilters, setFilter, resetFilters } = useHRStore()
-  const { data: employees = [], isLoading } = useEmployees(employeeListFilters.search)
+  // Paged and searched (name/email/username) on ERP-BE; typing waits for a pause
+  // instead of firing a request per keystroke. ERP-BE has no status or
+  // department filter on this list yet, so those narrow the current page only.
+  const search = useDebouncedValue(employeeListFilters.search.trim(), 300)
+  // Status and department are filtered on ERP-BE too, so they cover every page.
+  const serverFilters = {
+    status: employeeListFilters.status,
+    departmentId: employeeListFilters.departmentId,
+  }
+  const { page, pageSize, paginationProps } = useServerPagination(
+    20,
+    `${search}|${serverFilters.status ?? ''}|${serverFilters.departmentId ?? ''}`,
+  )
+  const {
+    data: employees = [],
+    meta,
+    isLoading,
+  } = useEmployees(page, pageSize, { search: search || undefined }, serverFilters)
   const { mutateAsync: deleteEmployee } = useDeleteEmployee()
 
   const handleDelete = (record: Employee) => {
@@ -122,6 +144,34 @@ export const EmployeeList: FC = () => {
     })
   }
 
+  // Exports every employee matching the current search and filters — all pages,
+  // not just the one on screen — as a CSV.
+  const [exporting, setExporting] = useState(false)
+  const handleExport = async () => {
+    setExporting(true)
+    try {
+      const rows = await fetchAllPages(nextPage =>
+        listEmployees(nextPage, search || undefined, 200, serverFilters),
+      )
+      const csv = toCsv(rows, [
+        { header: 'Employee Code', value: row => row.employee_code },
+        { header: 'Name', value: row => row.employee_name || row.name },
+        { header: 'Email', value: row => row.email },
+        { header: 'Mobile', value: row => row.phone_number },
+        { header: 'Department', value: row => row.department_name },
+        { header: 'Designation', value: row => row.designation_name },
+        { header: 'Shift', value: row => row.shift_name },
+        { header: 'Joining Date', value: row => row.joining_date },
+        { header: 'Status', value: row => row.status },
+      ])
+      downloadCsv(`employees-${new Date().toISOString().slice(0, 10)}.csv`, csv)
+    } catch (error) {
+      message.error(getErrorMessage(error))
+    } finally {
+      setExporting(false)
+    }
+  }
+
   const columns = getColumns(token.colorTextDescription)
 
   const rowActions: EmployeeRowActions = {
@@ -131,25 +181,19 @@ export const EmployeeList: FC = () => {
     can: { modify: canModify, delete: canDelete },
   }
 
-  // Search is ERP-BE's (it matches name, email and username); status and
-  // department have no filter on that endpoint, so they stay here.
-  const filtered = employees.filter(e => {
-    if (employeeListFilters.status && e.status !== employeeListFilters.status) return false
-    if (employeeListFilters.departmentId && e.departmentId !== employeeListFilters.departmentId) {
-      return false
-    }
-    return true
-  })
+  const filtered = employees
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <PageHeader
         title="Employees"
-        subtitle={`${filtered.length} of ${employees.length} employees`}
+        subtitle={`${filtered.length} of ${meta?.total ?? employees.length} employees`}
         breadcrumbs={[{ label: 'HR', href: '/hr' }, { label: 'Employees' }]}
         actions={
           <>
-            <Button icon={<ExportOutlined />}>Export</Button>
+            <Button icon={<ExportOutlined />} loading={exporting} onClick={handleExport}>
+              Export
+            </Button>
             {canWrite && (
               <Button
                 type="primary"
@@ -199,6 +243,7 @@ export const EmployeeList: FC = () => {
           rowKey="id"
           loading={isLoading}
           totalLabel="employees"
+          pagination={paginationProps(meta?.total)}
           fillHeight
           rowActions={record => getEmployeeActions(record, rowActions)}
           onRow={record => ({

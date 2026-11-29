@@ -31,6 +31,7 @@ export interface ApiPurchaseRequisition {
   approved_at: string | null
   items?: ApiPurchaseRequisitionItem[]
   created_at: string | null
+  updated_at?: string | null
   created_by: number | null
   updated_by: number | null
 }
@@ -94,6 +95,8 @@ export interface ApiPurchaseEnquirySupplier {
 export interface ApiPurchaseEnquiry {
   id: number
   enquiry_number: string
+  /** The PO raised from this enquiry (ERP-BE 915e7f3). */
+  purchase_order_id?: number | null
   enquiry_date: string
   enquiry_due_date: string | null
   priority: string
@@ -302,6 +305,7 @@ export interface ApiPurchaseOrder {
   updated_by: number | null
   approved_by: number | null
   created_at: string | null
+  updated_at?: string | null
 }
 
 export interface PurchaseOrderItemPayload {
@@ -384,6 +388,7 @@ export interface ApiGrn {
   remark: string | null
   items?: ApiGrnItem[]
   created_at: string | null
+  updated_at?: string | null
   created_by: number | null
   updated_by: number | null
 }
@@ -464,6 +469,8 @@ export interface ApiGrnItemRow {
   line_status: number
   remark: string | null
   has_inspection_report?: boolean
+  /** An approved incoming inspection (IIR) is on file for this line. */
+  has_approved_inspection_report?: boolean
 }
 
 export interface ApiPurchaseOrderItemRow {
@@ -480,6 +487,10 @@ export interface ApiPurchaseOrderItemRow {
   item_code: string | null
   item_name: string | null
   item_type: string | null
+  /** ERP-BE 56d465d — absent on a server not yet carrying it. */
+  batch_tracking?: boolean
+  heat_tracking?: boolean
+  serial_tracking?: boolean
   ordered_qty: number | string
   received_qty: number | string
   pending_qty: number
@@ -514,4 +525,7 @@ export interface ApiPurchaseEnquiryItemRow {
   required_date: string | null
   preferred_delivery_date: string | null
   remarks: string | null
+  /** Order raised from this enquiry, if any. */
+  purchase_order_id?: number | null
+  purchase_order_number?: string | null
 }

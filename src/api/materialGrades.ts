@@ -9,8 +9,11 @@ import type {
 export function listMaterialGrades(
   page = 1,
   perPage = 200,
+  search?: string,
 ): Promise<PaginatedEnvelope<ApiMaterialGrade>> {
-  return apiRequest('/api/v1/material-grades', { query: { page, per_page: perPage } })
+  return apiRequest('/api/v1/material-grades', {
+    query: { page, per_page: perPage, ...(search ? { search } : {}) },
+  })
 }
 
 export function getMaterialGrade(id: number): Promise<ApiEnvelope<ApiMaterialGrade>> {

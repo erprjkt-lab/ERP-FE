@@ -1,7 +1,6 @@
 import {
   CheckCircleOutlined,
   DeleteOutlined,
-  DownloadOutlined,
   EyeOutlined,
   PlusOutlined,
   StopOutlined,
@@ -13,11 +12,13 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { usePagePermission } from '@/hooks/usePagePermission'
 import { getErrorMessage } from '@/api/client'
-import { downloadSalesInvoicePdf } from '@/api/salesInvoices'
+import { DateRangeFilter } from '@/components/ui/DateRangeFilter'
+import type { DateRangeParams } from '@/api/dateRange'
 import { DataTable } from '@/components/ui/DataTable'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import type { TableActionItem } from '@/components/ui'
+import { usePdfDownload, type PdfDownload } from '@/hooks/usePdfDownload'
 import type { SalesInvoice, SalesInvoiceStatus } from '@/types/sales'
 import { SalesInvoiceDirectFormDrawer } from '../components/SalesInvoiceDirectFormDrawer'
 import { SalesInvoiceFromChallanDrawer } from '../components/SalesInvoiceFromChallanDrawer'
@@ -38,7 +39,7 @@ const STATUS_OPTIONS = Object.entries(INVOICE_STATUS_LABELS).map(([value, label]
 
 interface RowActions {
   onView: (record: SalesInvoice) => void
-  onDownload: (record: SalesInvoice) => void
+  pdf: PdfDownload
   onPost: (record: SalesInvoice) => void
   onCancel: (record: SalesInvoice) => void
   onDelete: (record: SalesInvoice) => void
@@ -106,14 +107,11 @@ const getInvoiceActions = (record: SalesInvoice, a: RowActions): TableActionItem
       variant: 'default',
       onClick: () => a.onView(record),
     },
-    {
-      key: 'download',
-      label: 'Download PDF',
-      icon: <DownloadOutlined />,
-      variant: 'default',
-      loading: a.busyId === record.id,
-      onClick: () => a.onDownload(record),
-    },
+    a.pdf.item({
+      path: `/api/v1/sales-invoices/${record.id}/pdf`,
+      fileName: record.invoiceNumber,
+      key: record.id,
+    }),
   ]
 
   // Backend: post only from DRAFT, cancel only from POSTED, delete only DRAFT.
@@ -167,12 +165,14 @@ export const SalesInvoiceList: FC = () => {
   const [drawer, setDrawer] = useState<'challan' | 'direct'>()
   const [busyId, setBusyId] = useState<string>()
 
+  // Date window, filtered on ERP-BE across every page.
+  const [dates, setDates] = useState<DateRangeParams>({})
   const {
     data: invoices,
     meta,
     isLoading,
     isFetching,
-  } = useSalesInvoices({ page, perPage: pageSize, status })
+  } = useSalesInvoices({ page, perPage: pageSize, status, ...dates })
   const { mutateAsync: runPost } = usePostSalesInvoice()
   const { mutateAsync: runCancel } = useCancelSalesInvoice()
   const { mutateAsync: runDelete } = useDeleteSalesInvoice()
@@ -194,15 +194,12 @@ export const SalesInvoiceList: FC = () => {
     }
   }
 
+  const pdf = usePdfDownload()
+
   const rowActions: RowActions = {
     can: { modify: canModify, delete: canDelete, approve: canApprove },
     onView: record => navigate(`/sales/invoices/${record.id}`),
-    onDownload: record =>
-      runBusy(
-        record.id,
-        () => downloadSalesInvoicePdf(Number(record.id), record.invoiceNumber),
-        'Invoice PDF downloaded',
-      ),
+    pdf,
     onPost: record =>
       modal.confirm({
         title: `Post ${record.invoiceNumber}?`,
@@ -255,6 +252,15 @@ export const SalesInvoiceList: FC = () => {
         }
       >
         <Row gutter={[12, 12]} align="middle">
+          <Col xs={24} sm={12} md={7}>
+            <DateRangeFilter
+              value={dates}
+              onChange={value => {
+                setDates(value)
+                setPage(1)
+              }}
+            />
+          </Col>
           <Col xs={24} sm={12} md={6}>
             <Select
               placeholder="Filter by status"

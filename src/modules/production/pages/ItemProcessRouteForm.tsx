@@ -15,6 +15,8 @@ import { useFinishedGood } from '@/modules/masters/hooks/useFinishedGoods'
 import { useDefineItemProcessRoute, useItemProcessRoute } from '../hooks/useItemProcessRoute'
 import { useProcesses } from '../hooks/useProcesses'
 import { getErrorMessage } from '@/api/client'
+import { savedLabels, usePagedLookup } from '@/hooks/usePagedLookup'
+import type { LookupSelectProps } from '@/hooks/usePagedLookup'
 
 interface StepFormValue {
   processId?: string
@@ -27,6 +29,8 @@ interface SortableStepRowProps {
   index: number
   fieldName: number
   processOptions: { label: string; value: string }[]
+  /** Search, "Load more" and pick memory for the dropdown fed by processOptions. */
+  processesSelect?: LookupSelectProps
   onRemove: () => void
 }
 
@@ -38,6 +42,7 @@ const SortableStepRow: FC<SortableStepRowProps> = ({
   index,
   fieldName,
   processOptions,
+  processesSelect,
   onRemove,
 }) => {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -74,6 +79,7 @@ const SortableStepRow: FC<SortableStepRowProps> = ({
           name={[fieldName, 'processId']}
           fieldType="select"
           placeholder="Select process"
+          {...processesSelect}
           options={processOptions}
           rules={[{ required: true, message: 'Process is required' }]}
           style={{ marginBottom: 0 }}
@@ -114,8 +120,10 @@ export const ItemProcessRouteForm: FC = () => {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
 
   const { data: finishedGood } = useFinishedGood(itemId)
-  const { data: processes = [] } = useProcesses()
   const { data: steps, isLoading } = useItemProcessRoute(itemId)
+  const { data: processes, select: processesSelect } = usePagedLookup(useProcesses, {
+    saved: savedLabels(steps.map(step => [step.processId, step.processName])),
+  })
   const { mutateAsync: defineRoute, isPending: saving } = useDefineItemProcessRoute(itemId)
 
   const processOptions = processes.map(p => ({ label: p.processName, value: p.id }))
@@ -230,6 +238,7 @@ export const ItemProcessRouteForm: FC = () => {
                             index={index}
                             fieldName={field.name}
                             processOptions={processOptions}
+                            processesSelect={processesSelect}
                             onRemove={() => remove(field.name)}
                           />
                         ))}

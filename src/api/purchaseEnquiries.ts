@@ -1,4 +1,5 @@
 import { apiRequest } from '@/api/client'
+import { dateRangeQuery } from '@/api/dateRange'
 import type { ApiEnvelope, ItemListParams, PaginatedEnvelope } from '@/types/api'
 import type {
   ApiPurchaseEnquiry,
@@ -77,9 +78,11 @@ export function listPurchaseEnquiryItems(
 ): Promise<PaginatedEnvelope<ApiPurchaseEnquiryItemRow>> {
   return apiRequest('/api/v1/purchase-enquiry-items', {
     query: {
+      ...dateRangeQuery(params),
       page: params.page ?? 1,
       per_page: params.perPage ?? 20,
       ...(params.status ? { status: params.status } : {}),
+      ...(params.search ? { search: params.search } : {}),
     },
   })
 }

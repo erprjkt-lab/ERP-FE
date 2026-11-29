@@ -59,6 +59,9 @@ function toItem(api: ApiPurchaseOrderItem): PurchaseOrderItem {
       : null,
     itemId: String(api.item_id),
     itemName: api.item?.item_name,
+    batchTracking: api.item?.batch_tracking,
+    heatTracking: api.item?.heat_tracking,
+    serialTracking: api.item?.serial_tracking,
     orderedQty: Number(api.ordered_qty),
     uomId: api.uom_id ? String(api.uom_id) : null,
     uomName: api.uom?.name,
@@ -97,7 +100,7 @@ function toPurchaseOrder(api: ApiPurchaseOrder): PurchaseOrder {
     createdBy: api.created_by != null ? String(api.created_by) : '—',
     approvedBy: api.approved_by != null ? String(api.approved_by) : null,
     createdAt: api.created_at ?? '',
-    updatedAt: api.created_at ?? '',
+    updatedAt: api.updated_at ?? api.created_at ?? '',
   }
 }
 
@@ -107,6 +110,23 @@ export function usePurchaseOrders() {
     queryFn: async () => (await listPurchaseOrders()).data,
   })
   return { data: (query.data ?? []).map(toPurchaseOrder), isLoading: query.isLoading }
+}
+
+/**
+ * Resolves the PO raised from an enquiry, on demand. ERP-BE's enquiry carries no
+ * link to its PO and the PO list can't be filtered by enquiry, so the PO list is
+ * read — but only when someone asks to open the PO, and from the same cache the
+ * PO list uses, instead of on every enquiry screen load.
+ */
+export function useFindPurchaseOrderForEnquiry() {
+  const queryClient = useQueryClient()
+  return async (enquiryId: string): Promise<string | undefined> => {
+    const orders = await queryClient.fetchQuery({
+      queryKey: ['purchase-orders'],
+      queryFn: async () => (await listPurchaseOrders()).data,
+    })
+    return orders.map(toPurchaseOrder).find(po => po.purchaseEnquiryId === enquiryId)?.id
+  }
 }
 
 export function usePurchaseOrder(id: string | undefined) {
@@ -196,11 +216,15 @@ export function useUpdatePurchaseOrder() {
     mutationFn: async ({
       id,
       payload,
+      updatedAt,
     }: {
       id: string
       payload: Partial<PurchaseOrderDirectInput>
+      /** The record's `updatedAt` as the form loaded it; ERP-BE answers 409 if it changed since. */
+      updatedAt?: string
     }) => {
-      const body: PurchaseOrderUpdatePayload = {
+      const body: PurchaseOrderUpdatePayload & { updated_at?: string } = {
+        updated_at: updatedAt || undefined,
         po_date: payload.poDate,
         supplier_id: payload.supplierId !== undefined ? Number(payload.supplierId) : undefined,
         payment_terms: payload.paymentTerms ?? null,
@@ -232,6 +256,9 @@ function toPurchaseOrderItemRow(api: ApiPurchaseOrderItemRow): PurchaseOrderItem
     itemId: String(api.item_id),
     itemCode: api.item_code ?? undefined,
     itemName: api.item_name ?? undefined,
+    batchTracking: api.batch_tracking,
+    heatTracking: api.heat_tracking,
+    serialTracking: api.serial_tracking,
     orderedQty: Number(api.ordered_qty),
     receivedQty: Number(api.received_qty),
     pendingQty: Number(api.pending_qty),

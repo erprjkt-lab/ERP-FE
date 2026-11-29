@@ -16,6 +16,7 @@ import { useCreateEmployee, useEmployee, useUpdateEmployee } from '../hooks/useE
 import { useShifts } from '../hooks/useShifts'
 import type { EmployeeExtra } from '../store/hrLocalStore'
 import { getErrorMessage } from '@/api/client'
+import { savedLabels, usePagedLookup } from '@/hooks/usePagedLookup'
 
 const DATE_FORMAT = 'YYYY-MM-DD'
 
@@ -30,10 +31,16 @@ export const EmployeeForm: FC = () => {
   const canSave = isEdit ? canModify : canWrite
 
   const { data: employee } = useEmployee(id)
-  const { data: departments = [] } = useDepartments()
-  const { data: designations = [] } = useDesignations()
-  const { data: shifts = [] } = useShifts()
-  const { data: roles = [] } = useRoles()
+  const { data: departments, select: departmentsSelect } = usePagedLookup(useDepartments, {
+    saved: savedLabels([[employee?.departmentId, employee?.departmentName]]),
+  })
+  const { data: designations, select: designationsSelect } = usePagedLookup(useDesignations, {
+    saved: savedLabels([[employee?.designationId, employee?.designationName]]),
+  })
+  const { data: shifts, select: shiftsSelect } = usePagedLookup(useShifts, {
+    saved: savedLabels([[employee?.shiftId, employee?.shiftName]]),
+  })
+  const { data: roles, select: rolesSelect } = usePagedLookup(useRoles)
   const { mutateAsync: createEmployee, isPending: creating } = useCreateEmployee()
   const { mutateAsync: updateEmployee, isPending: updating } = useUpdateEmployee()
 
@@ -104,14 +111,14 @@ export const EmployeeForm: FC = () => {
       if (isEdit && employee) {
         const payload: UpdateEmployeePayload = { ...basePayload }
         if (password) payload.password = password
-        await updateEmployee({ id: Number(employee.id), payload, extra, role })
+        await updateEmployee({ id: Number(employee.id), payload, extra })
       } else {
         const payload: CreateEmployeePayload = {
           ...basePayload,
           email: values.email as string,
           password: password as string,
         }
-        await createEmployee({ payload, extra, role })
+        await createEmployee({ payload, extra })
       }
       message.success(`Employee ${isEdit ? 'updated' : 'created'} successfully`)
       navigate('/hr/employees')
@@ -190,6 +197,7 @@ export const EmployeeForm: FC = () => {
                 <FormField label="Department" name="departmentId">
                   <Select
                     placeholder="Select department"
+                    {...departmentsSelect}
                     options={departmentOptions}
                     allowClear
                     showSearch
@@ -208,6 +216,7 @@ export const EmployeeForm: FC = () => {
                   name="designationId"
                   fieldType="select"
                   placeholder="Select designation"
+                  {...designationsSelect}
                   options={designationOptions}
                 />
               </Col>
@@ -217,6 +226,7 @@ export const EmployeeForm: FC = () => {
                   name="shiftId"
                   fieldType="select"
                   placeholder="Select shift"
+                  {...shiftsSelect}
                   options={shiftOptions}
                 />
               </Col>
@@ -235,6 +245,7 @@ export const EmployeeForm: FC = () => {
                   name="role"
                   fieldType="select"
                   placeholder="Select role"
+                  {...rolesSelect}
                   options={roleOptions}
                 />
               </Col>

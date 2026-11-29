@@ -4,7 +4,10 @@ import { SimpleMasterList } from '@/components/erp/SimpleMasterList'
 import { Drawer } from '@/components/ui/Drawer'
 import { FormField } from '@/components/ui/FormField'
 import { StatusBadge } from '@/components/ui/StatusBadge'
-import { useProcurementItems } from '@/modules/procurement/hooks/useProcurementItems'
+import {
+  ITEM_LOOKUP_PAGE_SIZE,
+  useProcurementItems,
+} from '@/modules/procurement/hooks/useProcurementItems'
 import type { InspectionParamType, InspectionParameter } from '@/types/production'
 import { MASTER_STATUS_OPTIONS } from '../constants'
 import {
@@ -44,7 +47,7 @@ const InspectionParametersDrawerInner: FC<InspectionParametersDrawerProps> = ({
   itemId,
   rawMaterial = false,
 }) => {
-  const { data: items } = useProcurementItems(false)
+  const { data: items } = useProcurementItems(false, true, ITEM_LOOKUP_PAGE_SIZE)
   const item = items.find(i => i.id === itemId)
   const { data: parameters = [], isLoading } = useInspectionParameters(itemId)
   const { data: routeSteps } = useItemProcessRoute(rawMaterial ? undefined : itemId)

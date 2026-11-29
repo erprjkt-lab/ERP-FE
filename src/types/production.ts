@@ -130,6 +130,8 @@ export type ChallanRequestStatus = 'pending' | 'fulfilled'
 export interface ChallanRequest {
   id: string
   jobCardId: string
+  jobCardNumber?: string
+  itemName?: string
   processId: string
   processName: string
   requestedQty: number
@@ -148,12 +150,15 @@ export interface ChallanItem {
   challanId: string
   challanRequestId: string
   jobCardId: string
+  jobCardNumber?: string
+  itemName?: string
   /** Sent out to redo rejected qty rather than to process fresh qty. */
   isRework: boolean
   processId: string
   processName: string
   dispatchedQty: number
   receivedQty: number
+  rejectedQty: number
   outstandingQty: number
   rate?: number
   amount?: number
@@ -212,6 +217,10 @@ export interface Rejection {
   id: string
   jobCardId: string
   jobCardNumber?: string
+  jobCardDate?: string
+  orderedQty?: number
+  itemName?: string
+  partyName?: string
   processId: string
   processName?: string
   processLogId?: string | null

@@ -155,28 +155,75 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   const isJson = response.headers.get('content-type')?.includes('application/json') ?? false
   const payload: unknown = isJson ? await response.json() : undefined
 
-  if (!response.ok) {
-    const message =
-      (isRecord(payload) && typeof payload.message === 'string' && payload.message) ||
-      response.statusText ||
-      'Request failed'
-    const fieldErrors =
-      isRecord(payload) && isRecord(payload.errors)
-        ? (payload.errors as Record<string, string[]>)
-        : undefined
-
-    if (response.status === 401) {
-      const now = Date.now()
-      // Only clear auth once per LOGOUT_COOLDOWN to prevent spam logout
-      if (now - last401Time > LOGOUT_COOLDOWN) {
-        last401Time = now
-        authState.clear()
-      }
-    }
-    throw new ApiRequestError(message, response.status, fieldErrors)
-  }
+  if (!response.ok) throw toApiError(response, payload)
 
   return payload as T
+}
+
+// A failed response carries its detail in a JSON body when there is one. Shared
+// with downloadPdf, whose happy path is a binary stream but whose failures come
+// back as the same Laravel JSON — a 422 naming the field, a 403 from RBAC.
+function toApiError(response: Response, payload: unknown): ApiRequestError {
+  const message =
+    (isRecord(payload) && typeof payload.message === 'string' && payload.message) ||
+    response.statusText ||
+    'Request failed'
+  const fieldErrors =
+    isRecord(payload) && isRecord(payload.errors)
+      ? (payload.errors as Record<string, string[]>)
+      : undefined
+
+  if (response.status === 401) {
+    const now = Date.now()
+    // Only clear auth once per LOGOUT_COOLDOWN to prevent spam logout
+    if (now - last401Time > LOGOUT_COOLDOWN) {
+      last401Time = now
+      useAuthStore.getState().clear()
+    }
+  }
+  return new ApiRequestError(message, response.status, fieldErrors)
+}
+
+/** Fetches one of ERP-BE's file endpoints (PDF, CSV export) and hands the
+ * browser the file.
+ *
+ * The response is a binary stream rather than JSON, so it cannot go through
+ * apiRequest — but it takes the same auth header and the same in-flight gate,
+ * because a sheet of shop-floor labels printed row by row bursts exactly like
+ * any other fan-out the WAF objects to.
+ */
+export async function downloadFile(
+  path: string,
+  /** Including the extension, e.g. `stock-ledger-2026-11-29.csv`. */
+  fileName: string,
+  query?: Record<string, QueryValue>,
+): Promise<void> {
+  const token = useAuthStore.getState().token
+  const response = await throttledFetch(buildUrl(path, query), {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  })
+
+  if (!response.ok) {
+    const isJson = response.headers.get('content-type')?.includes('application/json') ?? false
+    throw toApiError(response, isJson ? await response.json().catch(() => undefined) : undefined)
+  }
+
+  const url = URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  link.href = url
+  link.download = fileName
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}
+
+export function downloadPdf(
+  path: string,
+  fileName: string,
+  query?: Record<string, QueryValue>,
+): Promise<void> {
+  return downloadFile(path, `${fileName}.pdf`, query)
 }
 
 // Laravel 422s put the useful detail in `errors` (e.g. "Insufficient stock

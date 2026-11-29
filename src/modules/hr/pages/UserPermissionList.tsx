@@ -20,6 +20,7 @@ import {
   selectionSummary,
 } from '../utils/menuPermissions'
 import type { MenuAction, MenuPermissionRow } from '../utils/menuPermissions'
+import { usePagedLookup } from '@/hooks/usePagedLookup'
 
 // Placeholder for an action a module doesn't support — muted so the eye skips it.
 const NotApplicable: FC = () => (
@@ -44,14 +45,24 @@ export const UserPermissionList: FC = () => {
   // whole grid even for someone holding the grant. The flat token list from the
   // login response (EmployeeResource: getAllPermissions()->pluck('name')) does
   // carry non-module permissions, so ask it for the exact grant BE requires.
-  const hasPermission = usePermissionStore(state => state.hasPermission)
-  const canGrant = hasPermission('modify menus')
+  // Access comes from the sidebar menu, which ERP-BE re-sends on every load, not
+  // the permission list captured at login, which goes stale when grants change.
+  // ERP-BE has no `menus` module in the sidebar; granting menu access is tied to
+  // the `permissions` module (rbac_modules lookup_access). Write or modify on it
+  // allows granting — read-only access to permissions does not.
+  const canGrant = usePermissionStore(
+    state => state.can('permissions', 'write') || state.can('permissions', 'modify'),
+  )
   const [employeeId, setEmployeeId] = useState<string>()
   // Only the menus the user actually touched; everything else falls back to what the
   // BE reports as granted, so switching employee just means clearing this.
   const [edits, setEdits] = useState<Record<number, string[]>>({})
 
-  const { data: employees = [], isLoading: employeesLoading } = useEmployees()
+  const {
+    data: employees,
+    select: employeesSelect,
+    isLoading: employeesLoading,
+  } = usePagedLookup(useEmployees)
   const { data: rows, isLoading, isFetching } = useEmployeeMenuPermissions(employeeId)
   const { mutateAsync: savePermissions, isPending: saving } =
     useSaveEmployeeMenuPermissions(employeeId)
@@ -195,6 +206,7 @@ export const UserPermissionList: FC = () => {
                 setEdits({})
               }}
               style={{ width: '100%' }}
+              {...employeesSelect}
               options={employees.map(employee => ({
                 value: String(employee.id),
                 label: `${employee.fullName} (${employee.employeeId})`,

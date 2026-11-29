@@ -1,4 +1,5 @@
 import { apiRequest } from '@/api/client'
+import { dateRangeQuery } from '@/api/dateRange'
 import type { ApiEnvelope, ItemListParams, PaginatedEnvelope } from '@/types/api'
 import type {
   ApiSalesEnquiry,
@@ -10,6 +11,10 @@ export interface SalesListParams {
   page?: number
   perPage?: number
   status?: string | null
+  /** Server-side match on the document number / customer name. */
+  search?: string
+  fromDate?: string
+  toDate?: string
 }
 
 export function getSalesEnquiry(id: number): Promise<ApiEnvelope<ApiSalesEnquiry>> {
@@ -43,6 +48,7 @@ export function listSalesEnquiryItems(
 ): Promise<PaginatedEnvelope<ApiSalesEnquiryItemRow>> {
   return apiRequest('/api/v1/sales-enquiry-items', {
     query: {
+      ...dateRangeQuery(params),
       page: params.page ?? 1,
       per_page: params.perPage ?? 20,
       ...(params.status ? { status: params.status } : {}),

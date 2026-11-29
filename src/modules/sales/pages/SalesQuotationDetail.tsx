@@ -28,6 +28,7 @@ import { useModulePermission } from '@/store/permissionStore'
 import { DataTable } from '@/components/ui/DataTable'
 import { SUMMARY_PROPS } from '@/components/erp/detailSummary'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { PrintButton } from '@/components/ui/PrintButton'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import type { SalesQuotationItem } from '@/types/sales'
 import { SalesQuotationFormDrawer } from '../components/SalesQuotationFormDrawer'
@@ -188,6 +189,10 @@ export const SalesQuotationDetail: FC = () => {
             <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/sales/quotations')}>
               Back
             </Button>
+            <PrintButton
+              path={`/api/v1/sales-quotations/${quotation.id}/pdf`}
+              fileName={quotation.quotationNumber}
+            />
             {canModify && (
               <Button icon={<EditOutlined />} disabled={isLocked} onClick={() => setEditOpen(true)}>
                 Edit

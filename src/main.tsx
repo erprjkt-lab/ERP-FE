@@ -15,6 +15,8 @@ import App from './App.tsx'
 // their own list directly, independent of the blanket below.
 const MASTER_KEY_ROOTS = new Set([
   'masters',
+  // the combined item picker (GET /items) — item master data
+  'procurementItems',
   'finishedGoods',
   'rawMaterials',
   'consumables',

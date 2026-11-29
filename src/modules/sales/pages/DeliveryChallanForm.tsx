@@ -15,7 +15,6 @@ import {
 } from 'antd'
 import type { TableColumnsType } from 'antd'
 import { usePagePermission } from '@/hooks/usePagePermission'
-import { loadMoreRender } from '@/components/ui/loadMoreRender'
 import dayjs from 'dayjs'
 import type { FC } from 'react'
 import { useEffect, useMemo, useState } from 'react'
@@ -24,8 +23,7 @@ import { getErrorMessage } from '@/api/client'
 import { DataTable } from '@/components/ui/DataTable'
 import { FormSection } from '@/components/ui/FormSection'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { useLocations } from '@/modules/inventory/hooks/useLocations'
-import { useStockBalance } from '@/modules/inventory/hooks/useStockBalance'
+import { useStockBalances } from '@/modules/inventory/hooks/useStockBalance'
 import type { StockBalanceRow } from '@/modules/inventory/hooks/useStockBalance'
 import { useProcurementItems } from '@/modules/procurement/hooks/useProcurementItems'
 import type { DeliveryChallanItemPayload, DeliveryChallanItemStockPayload } from '@/types/api/sales'
@@ -35,7 +33,8 @@ import {
   useCreateDeliveryChallan,
   useSalesOrderDispatchedQtyByItem,
 } from '../hooks/useDeliveryChallans'
-import { useSalesOrder, useSalesOrders } from '../hooks/useSalesOrders'
+import { useSalesOrder, useConfirmedSalesOrders } from '../hooks/useSalesOrders'
+import { savedItemLabels, savedLabels, usePagedLookup } from '@/hooks/usePagedLookup'
 
 function lotKey(
   row: Pick<StockBalanceRow, 'locationId' | 'batchNo' | 'heatNo' | 'serialNo'>,
@@ -80,12 +79,20 @@ export const DeliveryChallanForm: FC = () => {
     searchParams.get('salesOrderId') ?? undefined,
   )
   const [lines, setLines] = useState<ChallanLine[]>([])
+  const lots = useStockBalances(lines.map(l => l.itemId))
   const [pendingItemId, setPendingItemId] = useState<string>()
 
-  const { data: customers } = useSalesCustomers()
-  const { data: items, loadMore: loadMoreItems, hasMore: hasMoreItems } = useProcurementItems(false)
-  const { data: confirmedOrders } = useSalesOrders({ status: 'CONFIRMED', perPage: 200 })
   const { data: selectedOrder } = useSalesOrder(salesOrderId)
+  const { data: customers, select: customersSelect } = usePagedLookup(useSalesCustomers, {
+    saved: savedLabels([[selectedOrder?.partyId, selectedOrder?.partyName]]),
+  })
+  const { data: items, select: itemsSelect } = useProcurementItems(
+    false,
+    true,
+    undefined,
+    savedItemLabels(selectedOrder?.items),
+  )
+  const { data: confirmedOrders, select: ordersSelect } = usePagedLookup(useConfirmedSalesOrders)
   const { dispatchedByItemId } = useSalesOrderDispatchedQtyByItem(salesOrderId)
   const { mutateAsync: createChallan, isPending } = useCreateDeliveryChallan()
 
@@ -277,6 +284,7 @@ export const DeliveryChallanForm: FC = () => {
                 >
                   <Select
                     placeholder="Select customer"
+                    {...customersSelect}
                     options={customerOptions}
                     disabled={!!salesOrderId}
                     showSearch
@@ -292,6 +300,7 @@ export const DeliveryChallanForm: FC = () => {
                 <Form.Item label="Against Sales Order (optional)">
                   <Select
                     placeholder="Dispatch against a confirmed order"
+                    {...ordersSelect}
                     options={orderOptions}
                     value={salesOrderId}
                     onChange={handleOrderChange}
@@ -389,7 +398,7 @@ export const DeliveryChallanForm: FC = () => {
                 value={pendingItemId}
                 onChange={setPendingItemId}
                 options={itemOptions}
-                popupRender={loadMoreRender(hasMoreItems, loadMoreItems)}
+                {...itemsSelect}
                 showSearch
                 filterOption={(input, option) =>
                   String(option?.label ?? '')
@@ -417,6 +426,8 @@ export const DeliveryChallanForm: FC = () => {
             <ChallanLinePanel
               key={line.key}
               line={line}
+              rows={lots.rowsFor(line.itemId)}
+              loadingRows={lots.isLoadingFor(line.itemId)}
               onUpdate={patch => updateLine(line.key, patch)}
               onLotQtyChange={(lot, qty) => setLotQty(line.key, lot, qty)}
               onRemove={() => removeLine(line.key)}
@@ -429,6 +440,9 @@ export const DeliveryChallanForm: FC = () => {
 }
 
 interface ChallanLinePanelProps {
+  /** This line's lots, from the form's single batch stock call. */
+  rows: StockBalanceRow[]
+  loadingRows: boolean
   line: ChallanLine
   onUpdate: (patch: Partial<ChallanLine>) => void
   onLotQtyChange: (lot: string, qty: number | null) => void
@@ -440,21 +454,19 @@ interface ChallanLinePanelProps {
 // right next to the input.
 const ChallanLinePanel: FC<ChallanLinePanelProps> = ({
   line,
+  rows,
+  loadingRows,
   onUpdate,
   onLotQtyChange,
   onRemove,
 }) => {
-  const { data: rows, isLoading } = useStockBalance(line.itemId)
-  const { data: locations } = useLocations()
-  const locationNameById = new Map(locations.map(l => [l.id, l.name]))
   const dispatchQty = Object.values(line.qtyByLot).reduce((sum, q) => sum + q, 0)
 
   const columns: TableColumnsType<StockBalanceRow> = [
     {
       title: 'Location',
-      dataIndex: 'locationId',
+      dataIndex: 'locationName',
       key: 'locationId',
-      render: (locationId: string) => locationNameById.get(locationId) ?? locationId,
     },
     { title: 'Batch No', dataIndex: 'batchNo', key: 'batchNo' },
     { title: 'Heat No', dataIndex: 'heatNo', key: 'heatNo' },
@@ -531,7 +543,7 @@ const ChallanLinePanel: FC<ChallanLinePanelProps> = ({
         columns={columns}
         dataSource={rows}
         rowKey={row => lotKey(row)}
-        loading={isLoading}
+        loading={loadingRows}
         pagination={false}
         size="small"
         locale={{ emptyText: 'No stock available for this item.' }}

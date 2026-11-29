@@ -4,8 +4,6 @@ import type { Status } from '@/types'
 import type {
   Consumable,
   Customer,
-  DieBlock,
-  Fixture,
   FinishedGood,
   GaugeInstrument,
   Machine,
@@ -14,11 +12,6 @@ import type {
   Supplier,
   Vendor,
 } from '@/types/masters'
-import { MOCK_DIE_BLOCKS, MOCK_FIXTURES } from '../_mock/seed'
-import { generateId, generateSequentialCode } from '../utils/generateCode'
-
-const nowIso = () => new Date().toISOString()
-
 export interface MasterListFilters {
   search: string
   status: Status | null
@@ -36,8 +29,6 @@ export type ConsumableInput = Omit<Consumable, 'id' | 'code' | 'createdAt' | 'up
 export type MachineInput = Omit<Machine, 'id' | 'code' | 'createdAt' | 'updatedAt'>
 export type GaugeInstrumentInput = Omit<GaugeInstrument, 'id' | 'code' | 'createdAt' | 'updatedAt'>
 export type PackingMaterialInput = Omit<PackingMaterial, 'id' | 'code' | 'createdAt' | 'updatedAt'>
-export type FixtureInput = Omit<Fixture, 'id' | 'code' | 'createdAt' | 'updatedAt'>
-export type DieBlockInput = Omit<DieBlock, 'id' | 'code' | 'createdAt' | 'updatedAt'>
 
 interface MastersState {
   customerFilters: MasterListFilters
@@ -59,81 +50,12 @@ interface MastersState {
   rawMaterialFilters: MasterListFilters
   setRawMaterialFilter: (key: 'search' | 'status', value: string | null) => void
   resetRawMaterialFilters: () => void
-
-  fixtures: Fixture[]
-  createFixture: (input: FixtureInput) => Fixture
-  updateFixture: (id: string, input: Partial<FixtureInput>) => void
-  deleteFixture: (id: string) => void
-
-  dieBlocks: DieBlock[]
-  createDieBlock: (input: DieBlockInput) => DieBlock
-  updateDieBlock: (id: string, input: Partial<DieBlockInput>) => void
-  deleteDieBlock: (id: string) => void
 }
 
-type ArrayEntityKey = 'fixtures' | 'dieBlocks'
-
-type SetMasters = (fn: (state: MastersState) => Partial<MastersState>) => void
-
-// Shared CRUD builder for the remaining mock item-master entities (Fixture,
-// Die/Block) — the backend has no API for these at all, so they stay
-// Zustand-backed. Customer/Supplier/Vendor and the other 6 item-master types
-// (Finished Goods, Raw Material, Consumables, Machine, Gauge & Instrument,
-// Packing Material) no longer live in this store — they're wired to the real
-// backend (see modules/masters/hooks/useCustomers.ts, useFinishedGoods.ts,
-// etc.); only Finished Goods'/Raw Material's filter UI state remains here.
-function makeCrudActions<K extends ArrayEntityKey>(
-  set: SetMasters,
-  arrayKey: K,
-  idPrefix: string,
-  codePrefix: string,
-) {
-  type T = MastersState[K][number]
-  type Input = Omit<T, 'id' | 'code' | 'createdAt' | 'updatedAt'>
-
-  return {
-    create: (input: Input): T => {
-      let record!: T
-      set(s => {
-        const code = generateSequentialCode(s[arrayKey], codePrefix)
-        record = {
-          id: generateId(idPrefix),
-          code,
-          ...input,
-          createdAt: nowIso(),
-          updatedAt: nowIso(),
-        } as T
-        return { [arrayKey]: [...s[arrayKey], record] } as Partial<MastersState>
-      })
-      return record
-    },
-    update: (id: string, input: Partial<Input>) =>
-      set(
-        s =>
-          ({
-            [arrayKey]: s[arrayKey].map((item: T) =>
-              (item as { id: string }).id === id
-                ? { ...item, ...input, updatedAt: nowIso() }
-                : item,
-            ),
-          }) as Partial<MastersState>,
-      ),
-    delete: (id: string) =>
-      set(
-        s =>
-          ({
-            [arrayKey]: s[arrayKey].filter((item: T) => (item as { id: string }).id !== id),
-          }) as Partial<MastersState>,
-      ),
-  }
-}
-
+// Only list-filter UI state lives here; every master's records come from ERP-BE.
 export const useMastersStore = create<MastersState>()(
   persist(
     set => {
-      const fixtureCrud = makeCrudActions(set, 'fixtures', 'fixture', 'FIX')
-      const dieBlockCrud = makeCrudActions(set, 'dieBlocks', 'die', 'DIE')
-
       return {
         customerFilters: { ...DEFAULT_FILTERS },
         setCustomerFilter: (key, value) =>
@@ -159,18 +81,19 @@ export const useMastersStore = create<MastersState>()(
         setRawMaterialFilter: (key, value) =>
           set(s => ({ rawMaterialFilters: { ...s.rawMaterialFilters, [key]: value } })),
         resetRawMaterialFilters: () => set({ rawMaterialFilters: { ...DEFAULT_FILTERS } }),
-
-        fixtures: MOCK_FIXTURES,
-        createFixture: input => fixtureCrud.create(input),
-        updateFixture: (id, input) => fixtureCrud.update(id, input),
-        deleteFixture: id => fixtureCrud.delete(id),
-
-        dieBlocks: MOCK_DIE_BLOCKS,
-        createDieBlock: input => dieBlockCrud.create(input),
-        updateDieBlock: (id, input) => dieBlockCrud.update(id, input),
-        deleteDieBlock: id => dieBlockCrud.delete(id),
       } satisfies MastersState
     },
-    { name: 'erp-masters', version: 4 },
+    {
+      name: 'erp-masters',
+      // v5 drops the browser-only Fixture / Die-Block records: those masters
+      // now live on ERP-BE.
+      version: 5,
+      migrate: persisted => {
+        const rest = { ...((persisted ?? {}) as Record<string, unknown>) }
+        delete rest.fixtures
+        delete rest.dieBlocks
+        return rest as unknown as MastersState
+      },
+    },
   ),
 )

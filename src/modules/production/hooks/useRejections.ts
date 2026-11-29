@@ -19,6 +19,7 @@ import type {
   RejectionReasonPayload,
 } from '@/types/api/production'
 import type { Rejection, RejectionReason, RejectionReview } from '@/types/production'
+import type { LookupOptions } from '@/hooks/usePagedLookup'
 
 const DECISION_FROM_API: Record<number, RejectionReview['decision']> = {
   1: 'REJECT',
@@ -35,6 +36,10 @@ function toRejection(api: ApiRejection): Rejection {
     id: String(api.id),
     jobCardId: String(api.job_card_id),
     jobCardNumber: api.job_card_number ?? undefined,
+    jobCardDate: api.job_card_date ?? undefined,
+    orderedQty: api.ordered_qty != null ? Number(api.ordered_qty) : undefined,
+    itemName: api.item_name ?? undefined,
+    partyName: api.party_name ?? undefined,
     processId: String(api.process_id),
     processName: api.process_name ?? undefined,
     processLogId: api.process_log_id != null ? String(api.process_log_id) : null,
@@ -164,12 +169,22 @@ export function useApproveRejectionReview() {
   })
 }
 
-export function useRejectionReasons(filters: RejectionReasonFilters = {}) {
+export function useRejectionReasons(filters: RejectionReasonFilters = {}, perPage = 100) {
   const query = useQuery({
-    queryKey: ['rejection-reasons', filters],
-    queryFn: async () => (await listRejectionReasons(filters)).data,
+    queryKey: ['rejection-reasons', filters, perPage],
+    queryFn: () => listRejectionReasons(filters, perPage),
   })
-  return { data: (query.data ?? []).map(toRejectionReason), isLoading: query.isLoading }
+  return {
+    data: (query.data?.data ?? []).map(toRejectionReason),
+    meta: query.data?.meta,
+    isLoading: query.isLoading,
+    isFetching: query.isFetching,
+  }
+}
+
+/** Active reasons in the shape usePagedLookup drives — the review modal's picker. */
+export function useActiveRejectionReasons(_page = 1, perPage = 50, { search }: LookupOptions = {}) {
+  return useRejectionReasons({ status: 1, search }, perPage)
 }
 
 export function useCreateRejectionReason() {

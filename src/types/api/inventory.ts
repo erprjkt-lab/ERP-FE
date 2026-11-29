@@ -32,6 +32,7 @@ export interface ApiStockRequisition {
   approved_at: string | null
   items?: ApiStockRequisitionItem[]
   created_at: string | null
+  updated_at?: string | null
   created_by: number | null
   updated_by: number | null
 }
@@ -90,6 +91,7 @@ export interface ApiStockAdjustment {
   approved_at: string | null
   items?: ApiStockAdjustmentItem[]
   created_at: string | null
+  updated_at?: string | null
   created_by: number | null
   updated_by: number | null
 }
@@ -166,6 +168,8 @@ export interface DirectIssuePayload {
 }
 
 export interface StockIssueFilters {
+  page?: number
+  per_page?: number
   item_id?: number
   location_id?: number
   issued_to?: number

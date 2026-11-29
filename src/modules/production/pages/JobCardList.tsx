@@ -1,16 +1,21 @@
 import { PlusOutlined } from '@ant-design/icons'
-import { Button, Card, Col, Input, Row, Segmented, Tag } from 'antd'
+import { Button, Card, Col, Input, Row, Segmented, Space, Tag } from 'antd'
 import type { TableColumnsType } from 'antd'
 import type { FC } from 'react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { usePagePermission } from '@/hooks/usePagePermission'
+import { useServerPagination } from '@/hooks/useServerPagination'
 import { DataTable } from '@/components/ui/DataTable'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { PrintButton } from '@/components/ui/PrintButton'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import type { JobCard, JobCardStatus } from '@/types/production'
-import { JOB_CARD_STATUS_CODE, useJobCards } from '../hooks/useJobCards'
+import { JOB_CARD_STATUS_CODE, useJobCardPage } from '../hooks/useJobCards'
 import { formatDateTime } from '@/utils/date'
+import { DateRangeFilter, dateRangeKey } from '@/components/ui/DateRangeFilter'
+import type { DateRangeParams } from '@/api/dateRange'
 
 const ALL_STATUSES = 'all' as const
 
@@ -83,6 +88,27 @@ const getColumns = (onOpen: (record: JobCard) => void): TableColumnsType<JobCard
     width: 120,
     render: status => <StatusBadge status={status} />,
   },
+  {
+    title: 'Print',
+    key: 'print',
+    width: 160,
+    render: (_, record) => (
+      <Space size="small">
+        <PrintButton
+          size="small"
+          label="Route"
+          path={`/api/v1/job-cards/${record.id}/route-pdf`}
+          fileName={`${record.jobCardNumber}-route`}
+        />
+        <PrintButton
+          size="small"
+          label="Tag"
+          path={`/api/v1/tags/job-cards/${record.id}/travel-pdf`}
+          fileName={`travel-${record.jobCardNumber}`}
+        />
+      </Space>
+    ),
+  },
 ]
 
 export const JobCardList: FC = () => {
@@ -93,21 +119,31 @@ export const JobCardList: FC = () => {
   )
   const [search, setSearch] = useState('')
 
-  const { data: jobCards = [], isLoading } = useJobCards(
-    statusFilter !== ALL_STATUSES ? { status: JOB_CARD_STATUS_CODE[statusFilter] } : {},
+  // Status, search (job card no. / item name) and paging all run on ERP-BE, so
+  // every job card is reachable — not just the first batch.
+  const term = useDebouncedValue(search.trim(), 300)
+  const status = statusFilter !== ALL_STATUSES ? JOB_CARD_STATUS_CODE[statusFilter] : undefined
+  // Date window, filtered on ERP-BE across every page.
+  const [dates, setDates] = useState<DateRangeParams>({})
+  const { page, pageSize, paginationProps } = useServerPagination(
+    20,
+    `${status}|${term}|${dateRangeKey(dates)}`,
   )
-
-  const filtered = jobCards.filter(jc => {
-    if (!search) return true
-    const term = search.toLowerCase()
-    return jc.jobCardNumber.toLowerCase().includes(term) || jc.itemName.toLowerCase().includes(term)
-  })
+  const {
+    data: jobCards,
+    meta,
+    isLoading,
+  } = useJobCardPage(
+    { status, search: term || undefined, from_date: dates.fromDate, to_date: dates.toDate },
+    page,
+    pageSize,
+  )
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <PageHeader
         title="Work Orders (Job Cards)"
-        subtitle={`${filtered.length} of ${jobCards.length} job cards`}
+        subtitle={`${meta?.total ?? jobCards.length} job cards`}
         breadcrumbs={[{ label: 'Production' }, { label: 'Work Order (Jobcard)' }]}
         actions={
           canWrite ? (
@@ -122,6 +158,9 @@ export const JobCardList: FC = () => {
         }
       >
         <Row gutter={[12, 12]} align="middle">
+          <Col xs={24} sm={12} md={7}>
+            <DateRangeFilter value={dates} onChange={setDates} />
+          </Col>
           <Col xs={24} md={8}>
             <Input.Search
               placeholder="Search by job card no. or item..."
@@ -161,10 +200,11 @@ export const JobCardList: FC = () => {
       >
         <DataTable<JobCard>
           columns={getColumns(record => navigate(`/production/work-orders/${record.id}`))}
-          dataSource={filtered}
+          dataSource={jobCards}
           rowKey="id"
           loading={isLoading}
           totalLabel="job cards"
+          pagination={paginationProps(meta?.total)}
           fillHeight
         />
       </Card>

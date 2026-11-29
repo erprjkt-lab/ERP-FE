@@ -31,6 +31,7 @@ import { usePagePermission } from '@/hooks/usePagePermission'
 import { useModulePermission } from '@/store/permissionStore'
 import { DataTable } from '@/components/ui/DataTable'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { PrintButton } from '@/components/ui/PrintButton'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { JobCardInspectionReports } from '@/modules/quality/components/JobCardInspectionReports'
 import type {
@@ -103,6 +104,12 @@ export const JobCardDetail: FC = () => {
   const { canWrite, canModify, canDelete } = usePagePermission()
   const { message, modal } = App.useApp()
   const { canWrite: canWriteChallans } = useModulePermission('job-card-challans')
+  // These two tags are printed from this page but answer to ERP-BE's
+  // TagPrintController, which gates them on the module that owns the record
+  // rather than on job-cards. Reading a job card does not imply either, so a
+  // production user without them would get a 403 from a button that looked live.
+  const { canRead: canReadStockIssues } = useModulePermission('stock-issues')
+  const { canRead: canReadStock } = useModulePermission('stock')
 
   const [activeStepId, setActiveStepId] = useState<string>()
   // Set while the open modal belongs to a rework batch rather than the first pass.
@@ -455,6 +462,23 @@ export const JobCardDetail: FC = () => {
     { title: 'Store', dataIndex: 'storeLocationName', key: 'storeLocationName', width: 150 },
     { title: 'Batch', dataIndex: 'batchNo', key: 'batchNo', width: 110 },
     { title: 'Date', dataIndex: 'issueDate', key: 'issueDate', width: 110, render: formatDateTime },
+    ...(canReadStockIssues
+      ? [
+          {
+            title: 'Tag',
+            key: 'tag',
+            width: 80,
+            render: (_: unknown, issue: MaterialIssue) => (
+              <PrintButton
+                size="small"
+                label="Tag"
+                path={`/api/v1/tags/material-issues/${issue.id}/pdf`}
+                fileName={`material-issue-${issue.id}`}
+              />
+            ),
+          },
+        ]
+      : []),
     ...(canDelete
       ? [
           deleteColumn<MaterialIssue>(issue => ({
@@ -505,6 +529,23 @@ export const JobCardDetail: FC = () => {
     { title: 'Item', dataIndex: 'itemName', key: 'itemName' },
     { title: 'Store', dataIndex: 'storeLocationName', key: 'storeLocationName', width: 170 },
     { title: 'Qty', dataIndex: 'receivedQty', key: 'receivedQty', width: 90 },
+    ...(canReadStock
+      ? [
+          {
+            title: 'Tag',
+            key: 'tag',
+            width: 80,
+            render: (_: unknown, receipt: ProductionReceipt) => (
+              <PrintButton
+                size="small"
+                label="Tag"
+                path={`/api/v1/tags/production-receipts/${receipt.id}/pdf`}
+                fileName={`fg-stock-${receipt.id}`}
+              />
+            ),
+          },
+        ]
+      : []),
     // No delete here: ERP-BE writes the receipt as part of the movement out of
     // the last step, so it is reversed by deleting that movement.
   ]
@@ -516,6 +557,19 @@ export const JobCardDetail: FC = () => {
     { title: 'Shift', dataIndex: 'shiftName', key: 'shiftName', width: 100 },
     { title: 'OK', dataIndex: 'okQty', key: 'okQty', width: 70 },
     { title: 'Rejected', dataIndex: 'rejectedQty', key: 'rejectedQty', width: 90 },
+    {
+      title: 'Tag',
+      key: 'tag',
+      width: 80,
+      render: (_, log) => (
+        <PrintButton
+          size="small"
+          label="Tag"
+          path={`/api/v1/tags/process-logs/${log.id}/pdf`}
+          fileName={`process-log-${log.id}`}
+        />
+      ),
+    },
     ...(canDelete
       ? [
           deleteColumn<ProcessLog>(log => {
@@ -568,6 +622,19 @@ export const JobCardDetail: FC = () => {
       width: 100,
       render: (_, record) =>
         record.acceptances.reduce((sum, acceptance) => sum + acceptance.acceptedQty, 0),
+    },
+    {
+      title: 'Tag',
+      key: 'tag',
+      width: 80,
+      render: (_, movement) => (
+        <PrintButton
+          size="small"
+          label="Tag"
+          path={`/api/v1/tags/movements/${movement.id}/pdf`}
+          fileName={`movement-${movement.id}`}
+        />
+      ),
     },
     ...(canDelete
       ? [
@@ -641,6 +708,23 @@ export const JobCardDetail: FC = () => {
           <Space>
             {jobCard && <StatusBadge status={jobCard.status} />}
             <Button onClick={() => navigate('/production/work-orders')}>Back</Button>
+            {jobCard && (
+              <>
+                {/* Two different sheets of paper: the route is the full
+                    operation sequence for the file, the travel tag is the
+                    90x56mm label that rides with the box on the floor. */}
+                <PrintButton
+                  label="Print Route"
+                  path={`/api/v1/job-cards/${jobCard.id}/route-pdf`}
+                  fileName={`${jobCard.jobCardNumber}-route`}
+                />
+                <PrintButton
+                  label="Print Travel Tag"
+                  path={`/api/v1/tags/job-cards/${jobCard.id}/travel-pdf`}
+                  fileName={`travel-${jobCard.jobCardNumber}`}
+                />
+              </>
+            )}
             <Tooltip title="Issue material from Inventory → Issue Material">
               <Button icon={<InboxOutlined />} disabled>
                 Issue Material

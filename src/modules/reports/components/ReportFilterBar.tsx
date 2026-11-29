@@ -6,6 +6,7 @@ import { useCustomers } from '@/modules/masters/hooks/useCustomers'
 import { useSuppliers } from '@/modules/masters/hooks/useSuppliers'
 import { useProcurementItems } from '@/modules/procurement/hooks/useProcurementItems'
 import type { ReportFilterKey, ReportFilters } from '@/types/api/reports'
+import { usePagedLookup } from '@/hooks/usePagedLookup'
 
 const { RangePicker } = DatePicker
 
@@ -60,12 +61,18 @@ export const ReportFilterBar: FC<ReportFilterBarProps> = ({ filterKeys, value, o
   const needsCustomers = filterKeys.includes('party_id')
   const needsSuppliers = filterKeys.includes('supplier_id')
 
-  // The pickers are only mounted when a report asks for them, but hooks can't be
-  // conditional — TanStack's cache makes the unused ones effectively free.
-  const { data: items } = useProcurementItems(false)
-  const { data: locations } = useLocations()
-  const { data: customers } = useCustomers()
-  const { data: suppliers } = useSuppliers()
+  // Hooks can't be conditional, so each list is switched off unless the report
+  // has its picker — otherwise every report fetched all six lists.
+  const { data: items, select: itemsSelect } = useProcurementItems(false, needsItems)
+  const { data: locations, select: locationsSelect } = usePagedLookup(useLocations, {
+    enabled: needsLocations,
+  })
+  const { data: customers, select: customersSelect } = usePagedLookup(useCustomers, {
+    enabled: needsCustomers,
+  })
+  const { data: suppliers, select: suppliersSelect } = usePagedLookup(useSuppliers, {
+    enabled: needsSuppliers,
+  })
 
   const set = (key: keyof ReportFilters, next: string | undefined) =>
     onChange({ ...value, [key]: next })
@@ -83,6 +90,7 @@ export const ReportFilterBar: FC<ReportFilterBarProps> = ({ filterKeys, value, o
       style={{ minWidth: 190 }}
       value={value[key]}
       onChange={v => set(key, v)}
+      {...locationsSelect}
       options={options(locations)}
     />
   )
@@ -100,6 +108,7 @@ export const ReportFilterBar: FC<ReportFilterBarProps> = ({ filterKeys, value, o
           style={{ minWidth: 240 }}
           value={value.item_id}
           onChange={v => set('item_id', v)}
+          {...itemsSelect}
           options={options(items)}
         />
       )}
@@ -121,6 +130,7 @@ export const ReportFilterBar: FC<ReportFilterBarProps> = ({ filterKeys, value, o
           style={{ minWidth: 220 }}
           value={value.party_id}
           onChange={v => set('party_id', v)}
+          {...customersSelect}
           options={options(customers)}
         />
       )}
@@ -134,6 +144,7 @@ export const ReportFilterBar: FC<ReportFilterBarProps> = ({ filterKeys, value, o
           style={{ minWidth: 220 }}
           value={value.supplier_id}
           onChange={v => set('supplier_id', v)}
+          {...suppliersSelect}
           options={options(suppliers)}
         />
       )}

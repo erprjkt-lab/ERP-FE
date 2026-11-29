@@ -3,6 +3,7 @@ import { useAuthStore } from '@/store/authStore'
 import {
   apiRequest,
   ApiRequestError,
+  downloadPdf,
   getErrorMessage,
   _reset401Cooldown,
   _resetThrottle,
@@ -274,5 +275,72 @@ describe('request throttling', () => {
     // 2 requests + 1 retry of the rate-limited one, not 2 x 3 independent retries.
     expect(calls).toBe(3)
     expect(started[started.length - 1] - started[0]).toBeGreaterThanOrEqual(10)
+  })
+})
+
+describe('downloadPdf', () => {
+  beforeEach(() => {
+    _reset401Cooldown()
+    _resetThrottle()
+    useAuthStore.getState().setToken('test-token')
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  function stubAnchor() {
+    const link = { href: '', download: '', click: vi.fn(), remove: vi.fn() }
+    vi.spyOn(document, 'createElement').mockReturnValue(link as unknown as HTMLAnchorElement)
+    vi.spyOn(document.body, 'appendChild').mockImplementation(node => node)
+    // Spied, not stubbed wholesale: buildUrl needs the real URL constructor.
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:fake')
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    return link
+  }
+
+  it('saves the blob under the given file name, with the query string and auth header', async () => {
+    const link = stubAnchor()
+    // Params are declared so the recorded call keeps its tuple type below.
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => 'application/pdf' },
+      blob: async () => new Blob(['%PDF']),
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await downloadPdf('/api/v1/purchase-enquiries/7/pdf', 'PE-007', { supplier_id: 3 })
+
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe(`${BASE_URL}/api/v1/purchase-enquiries/7/pdf?supplier_id=3`)
+    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer test-token')
+    expect(link.download).toBe('PE-007.pdf')
+    expect(link.click).toHaveBeenCalled()
+  })
+
+  it('surfaces the JSON body of a failure rather than the binary stream', async () => {
+    stubAnchor()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: false,
+        status: 422,
+        statusText: 'Unprocessable Content',
+        headers: { get: () => 'application/json' },
+        json: async () => ({
+          message: 'Validation failed',
+          errors: { supplier_id: ['This supplier was not included on this purchase enquiry.'] },
+        }),
+      })),
+    )
+
+    const failure = downloadPdf('/api/v1/purchase-enquiries/7/pdf', 'PE-007', { supplier_id: 9 })
+
+    await expect(failure).rejects.toBeInstanceOf(ApiRequestError)
+    await expect(failure.catch(getErrorMessage)).resolves.toBe(
+      'This supplier was not included on this purchase enquiry.',
+    )
   })
 })

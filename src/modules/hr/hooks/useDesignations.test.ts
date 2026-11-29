@@ -23,7 +23,6 @@ import {
   listDesignations,
   updateDesignation,
 } from '@/api/designations'
-import { useHRLocalStore } from '../store/hrLocalStore'
 import {
   useCreateDesignation,
   useDeleteDesignation,
@@ -56,22 +55,13 @@ describe('useDesignations', () => {
     vi.mocked(updateDesignation).mockReset()
     vi.mocked(deleteDesignation).mockReset()
     vi.mocked(listDepartments).mockReset()
-    useHRLocalStore.setState({ employeeExtras: {}, designationExtras: {} })
-
-    vi.mocked(listDepartments).mockResolvedValue({
-      status: 'success',
-      message: 'ok',
-      data: [apiDept],
-      meta: { current_page: 1, per_page: 100, total: 1, last_page: 1 },
-    })
   })
 
-  it('resolves the department link from local storage, since the API has no such column', async () => {
-    useHRLocalStore.getState().setDesignationExtra('10', { departmentId: '1' })
+  it('takes the department from ERP-BE, with no department list fetched', async () => {
     vi.mocked(listDesignations).mockResolvedValue({
       status: 'success',
       message: 'ok',
-      data: [apiDesignation],
+      data: [{ ...apiDesignation, department_id: 1, department_name: apiDept.name }],
       meta: { current_page: 1, per_page: 100, total: 1, last_page: 1 },
     })
 
@@ -82,11 +72,12 @@ describe('useDesignations', () => {
       id: '10',
       title: 'Senior Engineer',
       departmentId: '1',
+      departmentName: 'Engineering',
     })
-    expect(result.current.data?.[0].department?.name).toBe('Engineering')
+    expect(listDepartments).not.toHaveBeenCalled()
   })
 
-  it('leaves departmentId/department undefined when no local link is set', async () => {
+  it('leaves departmentId null when the designation has no department', async () => {
     vi.mocked(listDesignations).mockResolvedValue({
       status: 'success',
       message: 'ok',
@@ -98,10 +89,10 @@ describe('useDesignations', () => {
     await waitFor(() => expect(result.current.data).toBeDefined())
 
     expect(result.current.data?.[0].departmentId).toBeNull()
-    expect(result.current.data?.[0].department).toBeUndefined()
+    expect(result.current.data?.[0].departmentName).toBeUndefined()
   })
 
-  it('useCreateDesignation calls the API and stores the department link locally', async () => {
+  it('useCreateDesignation sends the department to ERP-BE', async () => {
     vi.mocked(createDesignation).mockResolvedValue({
       status: 'success',
       message: 'ok',
@@ -113,11 +104,10 @@ describe('useDesignations', () => {
       await result.current.mutateAsync({ payload: { name: 'Senior Engineer' }, departmentId: '1' })
     })
 
-    expect(createDesignation).toHaveBeenCalledWith({ name: 'Senior Engineer' })
-    expect(useHRLocalStore.getState().designationExtras['10']).toEqual({ departmentId: '1' })
+    expect(createDesignation).toHaveBeenCalledWith({ name: 'Senior Engineer', department_id: 1 })
   })
 
-  it('useUpdateDesignation updates the local department link', async () => {
+  it('useUpdateDesignation sends the new department to ERP-BE', async () => {
     vi.mocked(updateDesignation).mockResolvedValue({
       status: 'success',
       message: 'ok',
@@ -133,12 +123,10 @@ describe('useDesignations', () => {
       })
     })
 
-    expect(updateDesignation).toHaveBeenCalledWith(10, { name: 'Staff Engineer' })
-    expect(useHRLocalStore.getState().designationExtras['10']).toEqual({ departmentId: '2' })
+    expect(updateDesignation).toHaveBeenCalledWith(10, { name: 'Staff Engineer', department_id: 2 })
   })
 
-  it('useDeleteDesignation removes the local department link', async () => {
-    useHRLocalStore.getState().setDesignationExtra('10', { departmentId: '1' })
+  it('useDeleteDesignation calls the API', async () => {
     vi.mocked(deleteDesignation).mockResolvedValue(undefined)
 
     const { result } = renderHook(() => useDeleteDesignation(), { wrapper: createQueryWrapper() })
@@ -147,6 +135,5 @@ describe('useDesignations', () => {
     })
 
     expect(deleteDesignation).toHaveBeenCalledWith(10)
-    expect(useHRLocalStore.getState().designationExtras['10']).toBeUndefined()
   })
 })

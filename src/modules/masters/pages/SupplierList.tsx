@@ -5,6 +5,7 @@ import type { FC } from 'react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { usePagePermission } from '@/hooks/usePagePermission'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useServerPagination } from '@/hooks/useServerPagination'
 import { DataTable } from '@/components/ui/DataTable'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -78,10 +79,20 @@ export const SupplierList: FC = () => {
   const { modal, message } = App.useApp()
   const { canWrite, canModify, canDelete } = usePagePermission()
   const [drawerState, setDrawerState] = useState<{ mode: 'add' } | { mode: 'edit'; id: string }>()
-  const { page, pageSize, paginationProps } = useServerPagination()
-  const { data: suppliers = [], meta, isLoading } = useSuppliers(page, pageSize)
-  const { mutateAsync: deleteSupplier } = useDeleteSupplier()
   const filters = useMastersStore(s => s.supplierFilters)
+  // Name/code search runs on ERP-BE (party_name / party_code), so it covers every
+  // page, not just the rows on screen. ERP-BE has no status filter here yet, so
+  // status still narrows the current page only.
+  const search = useDebouncedValue(filters.search.trim(), 300)
+  const { page, pageSize, paginationProps } = useServerPagination(20, search)
+  const {
+    data: suppliers = [],
+    meta,
+    isLoading,
+  } = useSuppliers(page, pageSize, {
+    search: search || undefined,
+  })
+  const { mutateAsync: deleteSupplier } = useDeleteSupplier()
   const setFilter = useMastersStore(s => s.setSupplierFilter)
   const resetFilters = useMastersStore(s => s.resetSupplierFilters)
 
@@ -112,9 +123,6 @@ export const SupplierList: FC = () => {
   }
 
   const filtered = suppliers.filter(s => {
-    if (filters.search && !s.name.toLowerCase().includes(filters.search.toLowerCase())) {
-      return false
-    }
     if (filters.status && s.status !== filters.status) return false
     return true
   })
@@ -140,7 +148,7 @@ export const SupplierList: FC = () => {
         <Row gutter={[12, 12]} align="middle">
           <Col xs={24} sm={12} md={8}>
             <Input.Search
-              placeholder="Search by name..."
+              placeholder="Search by name or code..."
               value={filters.search}
               onChange={e => setFilter('search', e.target.value)}
               allowClear

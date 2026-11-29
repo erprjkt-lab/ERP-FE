@@ -27,6 +27,7 @@ import { DataTable } from '@/components/ui/DataTable'
 import { Modal } from '@/components/ui/Modal'
 import { SUMMARY_PROPS } from '@/components/erp/detailSummary'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { PrintButton } from '@/components/ui/PrintButton'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { useSuppliers } from '@/modules/masters/hooks/useSuppliers'
 import type {
@@ -51,11 +52,12 @@ import {
 } from '../hooks/usePurchaseEnquiries'
 import {
   useCreatePurchaseOrderFromEnquiry,
-  usePurchaseOrders,
+  useFindPurchaseOrderForEnquiry,
   useSelectSupplierForEnquiry,
 } from '../hooks/usePurchaseOrders'
 import { getErrorMessage } from '@/api/client'
 import { formatDateTime } from '@/utils/date'
+import { usePagedLookup } from '@/hooks/usePagedLookup'
 
 // Same LOCKED_STATUSES as ERP-BE's PurchaseEnquiryService::updateEnquiry.
 const LOCKED_STATUSES: PurchaseEnquiry['status'][] = [
@@ -75,11 +77,11 @@ export const PurchaseEnquiryDetail: FC = () => {
   const { canWrite, canModify, canDelete } = usePagePermission()
   const [editOpen, setEditOpen] = useState(false)
   const { data: enquiry, isLoading } = usePurchaseEnquiry(id)
-  const { data: suppliers = [] } = useSuppliers()
+  const { data: suppliers, select: suppliersSelect } = usePagedLookup(useSuppliers)
   // ponytail: full PO list (per_page=100) only to find the order raised from this
   // enquiry — ERP-BE exposes no purchase_enquiry_id filter on the PO index, and the
   // link silently drops past 100 orders. Ask BE for the filter if that bites.
-  const { data: purchaseOrders } = usePurchaseOrders()
+  const findPurchaseOrder = useFindPurchaseOrderForEnquiry()
   const { mutateAsync: addSupplier, isPending: addingSupplier } = useAddSupplierToEnquiry()
   const { mutateAsync: removeSupplier } = useRemoveSupplierFromEnquiry()
   const { mutateAsync: createPO, isPending: creatingPO } = useCreatePurchaseOrderFromEnquiry()
@@ -106,7 +108,13 @@ export const PurchaseEnquiryDetail: FC = () => {
     )
   }
 
-  const linkedOrder = purchaseOrders.find(po => po.purchaseEnquiryId === enquiry.id)
+  const openLinkedOrder = async () => {
+    // ERP-BE sends the linked PO with the enquiry; the PO lookup only covers a
+    // server that doesn't yet.
+    const orderId = enquiry.purchaseOrderId ?? (await findPurchaseOrder(enquiry.id))
+    if (orderId) navigate(`/purchase/orders/${orderId}`)
+    else message.error('No purchase order found for this enquiry')
+  }
 
   const handleAddSupplier = async () => {
     if (!selectedSupplierId) return
@@ -226,6 +234,17 @@ export const PurchaseEnquiryDetail: FC = () => {
       key: 'actions',
       render: (_: unknown, r: PurchaseEnquirySupplier) => (
         <Space size="small" wrap>
+          {/* The RFQ is addressed to one supplier, so it prints per row rather
+              than from the page header — each gets its own copy. */}
+          <PrintButton
+            type="link"
+            size="small"
+            label="Print RFQ"
+            printKey={r.id}
+            path={`/api/v1/purchase-enquiries/${enquiry.id}/pdf`}
+            query={{ supplier_id: r.supplierId }}
+            fileName={`${enquiry.enquiryNumber}-${r.supplierName ?? r.supplierId}`}
+          />
           {!LOCKED_STATUSES.includes(enquiry.status) && canModify && (
             <Button
               type="link"
@@ -301,10 +320,8 @@ export const PurchaseEnquiryDetail: FC = () => {
                 Create Purchase Order
               </Button>
             )}
-            {linkedOrder && (
-              <Button onClick={() => navigate(`/purchase/orders/${linkedOrder.id}`)}>
-                View Purchase Order
-              </Button>
+            {enquiry.status === 'PO_CREATED' && (
+              <Button onClick={openLinkedOrder}>View Purchase Order</Button>
             )}
           </Space>
         }
@@ -391,6 +408,7 @@ export const PurchaseEnquiryDetail: FC = () => {
         <Select
           style={{ width: '100%' }}
           placeholder="Select a supplier"
+          {...suppliersSelect}
           options={availableSupplierOptions}
           value={selectedSupplierId}
           onChange={setSelectedSupplierId}

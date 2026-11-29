@@ -15,14 +15,17 @@ import { useNavigate } from 'react-router-dom'
 import { usePagePermission } from '@/hooks/usePagePermission'
 import { useModulePermission } from '@/store/permissionStore'
 import { getErrorMessage } from '@/api/client'
+import { DateRangeFilter } from '@/components/ui/DateRangeFilter'
+import type { DateRangeParams } from '@/api/dateRange'
 import { DataTable } from '@/components/ui/DataTable'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import type { TableActionItem } from '@/components/ui'
+import { usePdfDownload, type PdfDownload } from '@/hooks/usePdfDownload'
 import type { SalesQuotation } from '@/types/sales'
 import { SalesQuotationFormDrawer } from '../components/SalesQuotationFormDrawer'
 import { QUOTATION_STATUS_BADGE, QUOTATION_STATUS_LABELS } from '../constants'
-import { useCreateSalesOrderFromQuotation, useSalesOrders } from '../hooks/useSalesOrders'
+import { useCreateSalesOrderFromQuotation } from '../hooks/useSalesOrders'
 import {
   useDeleteSalesQuotation,
   useSalesQuotationAction,
@@ -48,6 +51,7 @@ interface RowActions {
   onRevise: (record: SalesQuotation) => void
   onDelete: (record: SalesQuotation) => void
   onCreateOrder: (record: SalesQuotation) => void
+  pdf: PdfDownload
   can: { modify: boolean; delete: boolean; approve: boolean; createOrder: boolean }
 }
 
@@ -101,11 +105,7 @@ const getColumns = (): TableColumnsType<SalesQuotation> => [
   },
 ]
 
-const getQuotationActions = (
-  record: SalesQuotation,
-  a: RowActions,
-  hasOrder: boolean,
-): TableActionItem[] => {
+const getQuotationActions = (record: SalesQuotation, a: RowActions): TableActionItem[] => {
   const isSent = record.status === 'SENT'
   const isAccepted = record.status === 'ACCEPTED'
   const actions: TableActionItem[] = [
@@ -116,6 +116,11 @@ const getQuotationActions = (
       variant: 'default',
       onClick: () => a.onView(record),
     },
+    a.pdf.item({
+      path: `/api/v1/sales-quotations/${record.id}/pdf`,
+      fileName: record.quotationNumber,
+      key: record.id,
+    }),
   ]
 
   if (!LOCKED_STATUSES.includes(record.status)) {
@@ -154,7 +159,9 @@ const getQuotationActions = (
   // Revise is switched off for now by request; onRevise/handleAction stay wired
   // so it is a one-block restore when the flow is signed off.
 
-  if (isAccepted && !hasOrder) {
+  // ERP-BE moves a quotation to COMPLETE in the same transaction that raises its
+  // sales order, so an accepted quotation never already has one.
+  if (isAccepted) {
     actions.push({
       key: 'create-order',
       label: 'Create Sales Order',
@@ -191,21 +198,17 @@ export const SalesQuotationList: FC = () => {
   const [pageSize, setPageSize] = useState(20)
   const [drawerState, setDrawerState] = useState<{ mode: 'add' } | { mode: 'edit'; id: string }>()
 
+  // Date window, filtered on ERP-BE across every page.
+  const [dates, setDates] = useState<DateRangeParams>({})
   const {
     data: quotations,
     meta,
     isLoading,
     isFetching,
-  } = useSalesQuotations({ page, perPage: pageSize, status })
+  } = useSalesQuotations({ page, perPage: pageSize, status, ...dates })
   const { mutateAsync: runAction } = useSalesQuotationAction()
   const { mutateAsync: createOrder } = useCreateSalesOrderFromQuotation()
   const { mutateAsync: removeQuotation } = useDeleteSalesQuotation()
-  // No flag on the quotation resource says whether an order was raised from it,
-  // so cross-reference the sales orders' sales_quotation_id instead.
-  const { data: salesOrders } = useSalesOrders({ perPage: 200 })
-  const orderedQuotationIds = new Set(
-    salesOrders.map(o => o.salesQuotationId).filter((id): id is string => !!id),
-  )
 
   // Status filtering happens server-side, so changing it has to send the
   // user back to page 1 — otherwise they can sit on a page number that
@@ -286,7 +289,10 @@ export const SalesQuotationList: FC = () => {
 
   const columns = getColumns()
 
+  const pdf = usePdfDownload()
+
   const rowActions: RowActions = {
+    pdf,
     can: {
       modify: canModify,
       delete: canDelete,
@@ -321,6 +327,15 @@ export const SalesQuotationList: FC = () => {
         }
       >
         <Row gutter={[12, 12]} align="middle">
+          <Col xs={24} sm={12} md={7}>
+            <DateRangeFilter
+              value={dates}
+              onChange={value => {
+                setDates(value)
+                setPage(1)
+              }}
+            />
+          </Col>
           <Col xs={24} sm={12} md={6}>
             <Select
               placeholder="Filter by status"
@@ -361,9 +376,7 @@ export const SalesQuotationList: FC = () => {
           }}
           totalLabel="quotations"
           fillHeight
-          rowActions={record =>
-            getQuotationActions(record, rowActions, orderedQuotationIds.has(record.id))
-          }
+          rowActions={record => getQuotationActions(record, rowActions)}
           onRow={record => ({
             onClick: () => navigate(`/sales/quotations/${record.id}`),
             style: { cursor: 'pointer' },

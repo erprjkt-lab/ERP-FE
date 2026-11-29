@@ -11,6 +11,7 @@ import type { ChallanRequest } from '@/types/production'
 import { useCreateChallan } from '../hooks/useJobCardChallans'
 import { getErrorMessage } from '@/api/client'
 import { deferMount } from '@/components/ui/deferMount'
+import { usePagedLookup } from '@/hooks/usePagedLookup'
 
 export interface CreateChallanDrawerProps {
   open: boolean
@@ -36,7 +37,7 @@ const CreateChallanDrawerInner: FC<CreateChallanDrawerProps> = ({
 }) => {
   const { message } = App.useApp()
   const [form] = Form.useForm<ChallanFormValues>()
-  const { data: vendors = [] } = useVendors()
+  const { data: vendors, select: vendorsSelect } = usePagedLookup(useVendors)
   const { mutateAsync: createChallan, isPending } = useCreateChallan()
 
   const [dispatchQty, setDispatchQty] = useState<Record<string, number>>({})
@@ -163,6 +164,7 @@ const CreateChallanDrawerInner: FC<CreateChallanDrawerProps> = ({
               label="Destination Vendor"
               name="destinationPartyId"
               fieldType="select"
+              {...vendorsSelect}
               options={vendors.map(vendor => ({ label: vendor.name, value: vendor.id }))}
               rules={[{ required: true, message: 'Vendor is required' }]}
             />

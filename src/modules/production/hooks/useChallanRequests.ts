@@ -12,6 +12,8 @@ function toChallanRequest(api: ApiJobCardChallanRequest): ChallanRequest {
   return {
     id: String(api.id),
     jobCardId: String(api.job_card_id),
+    jobCardNumber: api.job_card_number ?? undefined,
+    itemName: api.item_name ?? undefined,
     processId: String(api.process_id),
     processName: api.process_name ?? '',
     requestedQty: Number(api.requested_qty),
@@ -38,6 +40,9 @@ export function usePendingChallanRequests() {
   const query = useQuery({
     queryKey: ['production', 'challanRequests', 'pending'],
     queryFn: async () => (await listPendingChallanRequests()).data.map(toChallanRequest),
+    // Shared screen: pick up other users' changes every minute while the tab is
+    // visible (react-query pauses the interval for hidden tabs).
+    refetchInterval: 60_000,
   })
   return { ...query, data: query.data ?? [], isLoading: query.isLoading }
 }

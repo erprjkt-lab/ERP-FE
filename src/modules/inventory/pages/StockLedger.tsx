@@ -10,6 +10,7 @@ import { STOCK_MOVEMENT_TYPE_OPTIONS } from '../constants'
 import { useLocations } from '../hooks/useLocations'
 import { useStockLedger } from '../hooks/useStockLedger'
 import { formatDateTime } from '@/utils/date'
+import { usePagedLookup } from '@/hooks/usePagedLookup'
 
 const getColumns = (): TableColumnsType<StockLedgerEntry> => [
   {
@@ -57,8 +58,8 @@ export function StockLedger() {
   const [dateRange, setDateRange] = useState<[dayjs.Dayjs | null, dayjs.Dayjs | null] | null>(null)
   const [page, setPage] = useState(1)
 
-  const { data: items, isLoading: loadingItems } = useProcurementItems(false)
-  const { data: locations } = useLocations()
+  const { data: items, isLoading: loadingItems, select: itemsSelect } = useProcurementItems(false)
+  const { data: locations, select: locationsSelect } = usePagedLookup(useLocations)
   const {
     data: rows,
     meta,
@@ -95,6 +96,7 @@ export function StockLedger() {
               filterOption={(input, option) =>
                 (option?.label as string).toLowerCase().includes(input.toLowerCase())
               }
+              {...itemsSelect}
               options={items.map(item => ({
                 value: item.id,
                 label: `${item.code} — ${item.name}`,
@@ -111,6 +113,9 @@ export function StockLedger() {
                 setLocationId(v)
                 setPage(1)
               }}
+              {...locationsSelect}
+              showSearch
+              optionFilterProp="label"
               options={locations.map(l => ({ value: l.id, label: l.name }))}
             />
           </Col>

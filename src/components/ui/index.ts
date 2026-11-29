@@ -33,6 +33,8 @@ export type { FormDrawerProps } from './FormDrawer'
 
 export { ItemGridHeader } from './ItemGridHeader'
 export type { ItemGridHeaderProps } from './ItemGridHeader'
+export { PrintButton } from './PrintButton'
+export type { PrintButtonProps } from './PrintButton'
 export { UploadField } from './UploadField'
 export type { UploadFieldProps } from './UploadField'
 

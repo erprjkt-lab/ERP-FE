@@ -3,6 +3,10 @@ import type { Rejection } from '@/types/production'
 export interface RejectionJobCardGroup {
   jobCardId: string
   jobCardNumber: string
+  jobCardDate?: string
+  orderedQty?: number
+  itemName?: string
+  partyName?: string
   rejectionIds: string[]
   processNames: string[]
   rejectedQtyTotal: number
@@ -19,6 +23,10 @@ export function groupRejectionsByJobCard(rejections: Rejection[]): RejectionJobC
     const group = groups.get(r.jobCardId) ?? {
       jobCardId: r.jobCardId,
       jobCardNumber: r.jobCardNumber ?? r.jobCardId,
+      jobCardDate: r.jobCardDate,
+      orderedQty: r.orderedQty,
+      itemName: r.itemName,
+      partyName: r.partyName,
       rejectionIds: [],
       processNames: [],
       rejectedQtyTotal: 0,

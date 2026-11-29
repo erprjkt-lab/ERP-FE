@@ -11,12 +11,17 @@ import type {
   UpdateMaterialGradePayload,
 } from '@/types/api/masters'
 import type { MaterialGrade } from '@/types/masters'
+import type { LookupOptions } from '@/hooks/usePagedLookup'
 
 /** No-arg calls keep the old single-fetch behaviour for dropdowns. */
-export function useMaterialGrades(page = 1, perPage = 200, enabled = true) {
+export function useMaterialGrades(
+  page = 1,
+  perPage = 200,
+  { search, enabled = true }: LookupOptions = {},
+) {
   const { data, isLoading } = useQuery({
-    queryKey: ['masters', 'materialGrades', page, perPage],
-    queryFn: () => listMaterialGrades(page, perPage),
+    queryKey: ['masters', 'materialGrades', page, perPage, search ?? ''],
+    queryFn: () => listMaterialGrades(page, perPage, search),
     placeholderData: keepPreviousData,
     enabled,
   })

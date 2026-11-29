@@ -8,6 +8,7 @@ import {
 } from '@/api/locations'
 import type { ApiLocation, CreateLocationPayload, UpdateLocationPayload } from '@/types/api/masters'
 import type { StoreLocation } from '@/types/masters'
+import type { LookupOptions } from '@/hooks/usePagedLookup'
 
 export interface LocationOption {
   id: string
@@ -33,12 +34,22 @@ function toStoreLocation(api: ApiLocation): StoreLocation {
   }
 }
 
-export function useLocations() {
+export function useLocations(
+  page = 1,
+  perPage = 100,
+  { search, enabled = true }: LookupOptions = {},
+) {
   const query = useQuery({
-    queryKey: ['locations'],
-    queryFn: async () => (await listLocations()).data,
+    queryKey: ['locations', page, perPage, search ?? ''],
+    queryFn: () => listLocations(page, perPage, search),
+    enabled,
   })
-  return { data: (query.data ?? []).map(toLocation), isLoading: query.isLoading }
+  return {
+    data: (query.data?.data ?? []).map(toLocation),
+    meta: query.data?.meta,
+    isLoading: query.isLoading,
+    isFetching: query.isFetching,
+  }
 }
 
 /** The same rows as useLocations(), shaped for the Store Location master screen. */

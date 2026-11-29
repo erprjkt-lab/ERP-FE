@@ -23,6 +23,8 @@ import type { ProcurementItemOption } from '@/modules/procurement/hooks/useProcu
 import { useCreateOpeningStock } from '../hooks/useOpeningStocks'
 import { useLocations } from '../hooks/useLocations'
 import { deferMount } from '@/components/ui/deferMount'
+import { usePagedLookup } from '@/hooks/usePagedLookup'
+import type { LookupSelectProps } from '@/hooks/usePagedLookup'
 
 interface ItemRowValues {
   itemId: string
@@ -50,8 +52,8 @@ const OpeningStockFormDrawerInner: FC<OpeningStockFormDrawerProps> = ({ open, on
   const { message } = App.useApp()
   const [form] = Form.useForm<OpeningStockFormValues>()
 
-  const { data: items } = useProcurementItems(false)
-  const { data: locations } = useLocations()
+  const { data: items, select: itemsSelect } = useProcurementItems(false)
+  const { data: locations, select: locationsSelect } = usePagedLookup(useLocations)
   const { mutateAsync: createEntry, isPending: creating } = useCreateOpeningStock()
 
   const locationOptions = locations.map(l => ({ label: l.name, value: l.id }))
@@ -153,7 +155,9 @@ const OpeningStockFormDrawerInner: FC<OpeningStockFormDrawerProps> = ({ open, on
                         key={field.key}
                         field={field}
                         items={items}
+                        itemsSelect={itemsSelect}
                         locationOptions={locationOptions}
+                        locationsSelect={locationsSelect}
                         onRemove={() => remove(field.name)}
                       />
                     ))}
@@ -180,14 +184,20 @@ const OpeningStockFormDrawerInner: FC<OpeningStockFormDrawerProps> = ({ open, on
 interface OpeningStockItemRowProps {
   field: FormListFieldData
   items: ProcurementItemOption[]
+  /** Search, "Load more" and pick memory for the item dropdown. */
+  itemsSelect?: LookupSelectProps
   locationOptions: { label: string; value: string }[]
+  /** Search, "Load more" and pick memory for the dropdown fed by locationOptions. */
+  locationsSelect?: LookupSelectProps
   onRemove: () => void
 }
 
 const OpeningStockItemRow: FC<OpeningStockItemRowProps> = ({
   field,
   items,
+  itemsSelect,
   locationOptions,
+  locationsSelect,
   onRemove,
 }) => {
   const selectedItemId = Form.useWatch(['items', field.name, 'itemId']) as string | undefined
@@ -212,6 +222,7 @@ const OpeningStockItemRow: FC<OpeningStockItemRowProps> = ({
       <Form.Item name={[field.name, 'itemId']} rules={[{ required: true, message: 'Required' }]}>
         <Select
           placeholder="Select item"
+          {...itemsSelect}
           options={itemOptions}
           showSearch
           filterOption={searchFilter}
@@ -223,6 +234,7 @@ const OpeningStockItemRow: FC<OpeningStockItemRowProps> = ({
       >
         <Select
           placeholder="Location"
+          {...locationsSelect}
           options={locationOptions}
           showSearch
           filterOption={searchFilter}
@@ -250,7 +262,7 @@ const OpeningStockItemRow: FC<OpeningStockItemRowProps> = ({
       </Form.Item>
       <Form.Item name={[field.name, 'qty']} rules={[{ required: true, message: 'Required' }]}>
         <InputNumber
-          placeholder={selectedItem ? `Qty (${selectedItem.uomName})` : 'Qty'}
+          placeholder={selectedItem?.uomName ? `Qty (${selectedItem.uomName})` : 'Qty'}
           min={0.001}
           style={{ width: '100%' }}
         />

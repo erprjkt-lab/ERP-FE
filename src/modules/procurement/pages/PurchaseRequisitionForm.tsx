@@ -13,9 +13,8 @@ import {
   Space,
   Typography,
 } from 'antd'
-import type { FormInstance, FormListFieldData, SelectProps } from 'antd'
+import type { FormInstance, FormListFieldData } from 'antd'
 import { usePagePermission } from '@/hooks/usePagePermission'
-import { loadMoreRender } from '@/components/ui/loadMoreRender'
 import dayjs from 'dayjs'
 import type { FC } from 'react'
 import { useEffect } from 'react'
@@ -34,6 +33,8 @@ import {
 } from '../hooks/usePurchaseRequisitions'
 import type { PurchaseRequisitionItemInput } from '../hooks/usePurchaseRequisitions'
 import { getErrorMessage } from '@/api/client'
+import { savedItemLabels, savedLabels, usePagedLookup } from '@/hooks/usePagedLookup'
+import type { LookupSelectProps } from '@/hooks/usePagedLookup'
 
 interface ItemRowValues {
   itemId: string
@@ -54,8 +55,15 @@ export const PurchaseRequisitionForm: FC = () => {
   const canSave = isEdit ? canModify : canWrite
 
   const { data: requisition } = usePurchaseRequisition(id)
-  const { data: departments } = useDepartments()
-  const { data: items, loadMore: loadMoreItems, hasMore: hasMoreItems } = useProcurementItems(false)
+  const { data: departments, select: departmentsSelect } = usePagedLookup(useDepartments, {
+    saved: savedLabels([[requisition?.departmentId, requisition?.departmentName]]),
+  })
+  const { data: items, select: itemsSelect } = useProcurementItems(
+    false,
+    true,
+    undefined,
+    savedItemLabels(requisition?.items),
+  )
   const { mutateAsync: createRequisition, isPending: creating } = useCreatePurchaseRequisition()
   const { mutateAsync: updateRequisition, isPending: updating } = useUpdatePurchaseRequisition()
 
@@ -101,6 +109,12 @@ export const PurchaseRequisitionForm: FC = () => {
     )
   }
 
+  // A line kept from the saved record keeps the uom it was saved with: its
+  // item can sit past what the item picker has loaded, leaving no uom to
+  // read from the list — and ERP-BE requires one on every line.
+  const savedUomId = (itemId: string) =>
+    [...(requisition?.items ?? [])].find(saved => String(saved.itemId) === String(itemId))?.uomId
+
   const handleFinish = async (values: {
     requisitionDate: dayjs.Dayjs
     departmentId?: string
@@ -116,7 +130,7 @@ export const PurchaseRequisitionForm: FC = () => {
         itemName: item?.name,
         itemDescription: row.itemDescription,
         requiredQty: row.requiredQty,
-        uomId: item?.uomId ?? null,
+        uomId: item?.uomId ?? savedUomId(row.itemId) ?? null,
         uomName: item?.uomName,
         requiredDate: row.requiredDate ? row.requiredDate.format('YYYY-MM-DD') : null,
         remarks: row.remarks,
@@ -134,7 +148,7 @@ export const PurchaseRequisitionForm: FC = () => {
 
     try {
       if (isEdit && requisition) {
-        await updateRequisition({ id: requisition.id, payload })
+        await updateRequisition({ id: requisition.id, payload, updatedAt: requisition.updatedAt })
       } else {
         await createRequisition(payload)
       }
@@ -188,6 +202,7 @@ export const PurchaseRequisitionForm: FC = () => {
                 <Form.Item label="Department" name="departmentId">
                   <Select
                     placeholder="Select department"
+                    {...departmentsSelect}
                     options={departmentOptions}
                     allowClear
                     showSearch
@@ -238,7 +253,7 @@ export const PurchaseRequisitionForm: FC = () => {
                           field={field}
                           form={form}
                           itemOptions={itemOptions}
-                          itemsPopupRender={loadMoreRender(hasMoreItems, loadMoreItems)}
+                          itemsSelect={itemsSelect}
                           items={items}
                           onRemove={() => remove(field.name)}
                         />
@@ -268,7 +283,7 @@ interface RequisitionItemRowProps {
   field: FormListFieldData
   form: FormInstance
   itemOptions: { label: string; value: string }[]
-  itemsPopupRender?: SelectProps['popupRender']
+  itemsSelect?: LookupSelectProps
   items: ProcurementItemOption[]
   onRemove: () => void
 }
@@ -277,7 +292,7 @@ const RequisitionItemRow: FC<RequisitionItemRowProps> = ({
   field,
   form,
   itemOptions,
-  itemsPopupRender,
+  itemsSelect,
   items,
   onRemove,
 }) => {
@@ -297,7 +312,7 @@ const RequisitionItemRow: FC<RequisitionItemRowProps> = ({
         <Select
           placeholder="Select item"
           options={itemOptions}
-          popupRender={itemsPopupRender}
+          {...itemsSelect}
           showSearch
           filterOption={(input, option) =>
             String(option?.label ?? '')
@@ -314,7 +329,7 @@ const RequisitionItemRow: FC<RequisitionItemRowProps> = ({
         rules={[{ required: true, message: 'Required' }]}
       >
         <InputNumber
-          placeholder={selectedItem ? selectedItem.uomName : 'Qty'}
+          placeholder={selectedItem?.uomName || 'Qty'}
           min={0.0001}
           style={{ width: '100%' }}
         />

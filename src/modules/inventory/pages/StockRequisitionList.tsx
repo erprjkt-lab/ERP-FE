@@ -15,6 +15,8 @@ import type { FC } from 'react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { usePagePermission } from '@/hooks/usePagePermission'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
+import { useServerPagination } from '@/hooks/useServerPagination'
 import { useModulePermission } from '@/store/permissionStore'
 import { getErrorMessage } from '@/api/client'
 import { DataTable } from '@/components/ui/DataTable'
@@ -35,6 +37,8 @@ import {
 } from '../hooks/useStockRequisitions'
 import { useInventoryFilters, useInventoryStore } from '../store/inventoryStore'
 import { formatDateTime } from '@/utils/date'
+import { DateRangeFilter, dateRangeKey } from '@/components/ui/DateRangeFilter'
+import type { DateRangeParams } from '@/api/dateRange'
 
 const STATUS_OPTIONS = Object.entries(STOCK_REQUISITION_STATUS_LABELS).map(([value, label]) => ({
   value,
@@ -207,7 +211,27 @@ export const StockRequisitionList: FC = () => {
   const { canWrite, canModify, canDelete, canApprove } = usePagePermission()
   const { canWrite: canWriteIssues } = useModulePermission('stock-issues')
   const filters = useInventoryFilters('requisition')
-  const { data: requisitions, isLoading } = useStockRequisitions({ status: filters.status })
+  // Paged and status-filtered on ERP-BE. Its endpoint has no search yet, so the
+  // search box still matches within the page in hand (hence the larger page).
+  // Number / item-name search runs on ERP-BE across every page.
+  const search = useDebouncedValue(filters.search.trim(), 300)
+  // Date window, filtered on ERP-BE across every page.
+  const [dates, setDates] = useState<DateRangeParams>({})
+  const { page, pageSize, paginationProps } = useServerPagination(
+    20,
+    `${filters.status ?? ''}|${search}|${dateRangeKey(dates)}`,
+  )
+  const {
+    data: requisitions,
+    meta,
+    isLoading,
+  } = useStockRequisitions({
+    page,
+    perPage: pageSize,
+    status: filters.status,
+    search: search || undefined,
+    ...dates,
+  })
   const { mutateAsync: deleteRequisition } = useDeleteStockRequisition()
   const { mutateAsync: approve } = useApproveStockRequisition()
   const { mutateAsync: reject } = useRejectStockRequisition()
@@ -338,18 +362,13 @@ export const StockRequisitionList: FC = () => {
     },
   }
 
-  // Status is filtered by ERP-BE (see StockRequisitionListParams); only the
-  // number match stays here, since that endpoint takes no `search` param.
-  const filtered = requisitions.filter(
-    sr =>
-      !filters.search || sr.requisitionNumber.toLowerCase().includes(filters.search.toLowerCase()),
-  )
+  const filtered = requisitions
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <PageHeader
         title="Stock Requisitions"
-        subtitle={`${filtered.length} of ${requisitions.length} requisitions`}
+        subtitle={`${filtered.length} of ${meta?.total ?? requisitions.length} requisitions`}
         breadcrumbs={[{ label: 'Inventory' }, { label: 'Stock Requisitions' }]}
         actions={
           canWrite ? (
@@ -364,6 +383,9 @@ export const StockRequisitionList: FC = () => {
         }
       >
         <Row gutter={[12, 12]} align="middle">
+          <Col xs={24} sm={12} md={7}>
+            <DateRangeFilter value={dates} onChange={setDates} />
+          </Col>
           <Col xs={24} sm={12} md={8}>
             <Input.Search
               placeholder="Search by requisition #..."
@@ -400,6 +422,7 @@ export const StockRequisitionList: FC = () => {
           rowKey="id"
           loading={isLoading}
           totalLabel="requisitions"
+          pagination={paginationProps(meta?.total)}
           fillHeight
           rowActions={record => getRequisitionActions(record, rowActions)}
           onRow={record => ({

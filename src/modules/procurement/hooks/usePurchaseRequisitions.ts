@@ -5,6 +5,8 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
+import type { LookupOptions } from '@/hooks/usePagedLookup'
+import type { DateRangeParams } from '@/api/dateRange'
 import {
   approvePurchaseRequisition,
   createPurchaseRequisition,
@@ -81,7 +83,7 @@ function toPurchaseRequisition(api: ApiPurchaseRequisition): PurchaseRequisition
       api.approved_by_employee?.name ?? (api.approved_by != null ? String(api.approved_by) : null),
     approvedAt: api.approved_at,
     createdAt: api.created_at ?? '',
-    updatedAt: api.created_at ?? '',
+    updatedAt: api.updated_at ?? api.created_at ?? '',
   }
 }
 
@@ -138,24 +140,39 @@ const requisitionQuery = (id: string | undefined) => ({
   queryFn: async () => (await getPurchaseRequisition(Number(id))).data,
 })
 
-/** Loads one requisition on demand (with items), e.g. from a list row action. */
-export function useFetchPurchaseRequisition() {
-  const queryClient = useQueryClient()
-  return async (id: string) =>
-    toPurchaseRequisition(await queryClient.fetchQuery(requisitionQuery(id)))
-}
-
-export function usePurchaseRequisitions(page = 1, perPage = 100) {
+export function usePurchaseRequisitions(
+  page = 1,
+  perPage = 100,
+  enabled = true,
+  /** Requisition number, matched on ERP-BE. */
+  search?: string,
+  /** Filtered on ERP-BE (e.g. APPROVED). */
+  status?: string,
+  dates: DateRangeParams = {},
+) {
   const query = useQuery({
-    queryKey: ['purchase-requisitions', page, perPage],
-    queryFn: () => listPurchaseRequisitions(page, perPage),
+    queryKey: ['purchase-requisitions', page, perPage, search ?? '', status ?? '', dates],
+    queryFn: () => listPurchaseRequisitions(page, perPage, search, status, dates),
     placeholderData: keepPreviousData,
+    enabled,
   })
   return {
     data: (query.data?.data ?? []).map(toPurchaseRequisition),
     meta: query.data?.meta,
     isLoading: query.isLoading,
+    isFetching: query.isFetching,
   }
+}
+
+/** Approved requisitions for the "build enquiry from requisitions" picker, in
+ *  the shape usePagedLookup expects: filtered, searched and paged on ERP-BE, so
+ *  an approved requisition is reachable however old it is. */
+export function useApprovedRequisitionLookup(
+  page = 1,
+  perPage = 50,
+  { search, enabled = true }: LookupOptions = {},
+) {
+  return usePurchaseRequisitions(page, perPage, enabled, search, 'APPROVED')
 }
 
 export function usePurchaseRequisition(id: string | undefined) {
@@ -190,11 +207,17 @@ export function useUpdatePurchaseRequisition() {
     mutationFn: async ({
       id,
       payload,
+      updatedAt,
     }: {
       id: string
       payload: Partial<PurchaseRequisitionInput>
+      /** The record's `updatedAt` as the form loaded it; ERP-BE answers 409 if it changed since. */
+      updatedAt?: string
     }) => {
-      const result = await updatePurchaseRequisition(Number(id), toUpdatePayload(payload))
+      const result = await updatePurchaseRequisition(Number(id), {
+        ...toUpdatePayload(payload),
+        updated_at: updatedAt || undefined,
+      })
       return toPurchaseRequisition(result.data)
     },
     onSuccess: (_result, variables) => {

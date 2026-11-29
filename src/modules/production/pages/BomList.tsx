@@ -8,6 +8,7 @@ import { DataTable } from '@/components/ui/DataTable'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import type { TableActionItem } from '@/components/ui'
+import { useServerPagination } from '@/hooks/useServerPagination'
 import { useFinishedGoods } from '@/modules/masters/hooks/useFinishedGoods'
 import type { FinishedGood } from '@/types/masters'
 import { InspectionParametersDrawer } from '../components/InspectionParametersDrawer'
@@ -68,7 +69,9 @@ const getBomActions = (record: FinishedGood, a: BomRowActions): TableActionItem[
 export const BomList: FC = () => {
   const { canRead: canReadBom } = useModulePermission('item-bom')
   const { canRead: canReadInspection } = useModulePermission('inspection-parameters')
-  const { data: finishedGoods = [], isLoading } = useFinishedGoods()
+  // Paged on ERP-BE; the item names come with each row, so no lookups ride along.
+  const { page, pageSize, paginationProps } = useServerPagination(20)
+  const { data: finishedGoods = [], meta, isLoading } = useFinishedGoods(page, pageSize)
   const [inspectionItemId, setInspectionItemId] = useState<string>()
   const [processRouteItemId, setProcessRouteItemId] = useState<string>()
   const [bomItemId, setBomItemId] = useState<string>()
@@ -102,6 +105,7 @@ export const BomList: FC = () => {
           rowKey="id"
           loading={isLoading}
           totalLabel="finished goods"
+          pagination={paginationProps(meta?.total)}
           fillHeight
           rowActions={record => getBomActions(record, rowActions)}
         />

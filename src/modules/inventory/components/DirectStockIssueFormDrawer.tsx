@@ -1,6 +1,5 @@
 import { PlusOutlined } from '@ant-design/icons'
 import { App, Button, Col, DatePicker, Form, Row, Select, Typography } from 'antd'
-import { loadMoreRender } from '@/components/ui/loadMoreRender'
 import dayjs from 'dayjs'
 import type { FC } from 'react'
 import { useState } from 'react'
@@ -13,6 +12,7 @@ import type { DirectIssueLine } from '@/types/api/inventory'
 import { useCreateDirectStockIssue } from '../hooks/useStockIssues'
 import { ItemLotAllocator, parseLotKey } from './ItemLotAllocator'
 import { deferMount } from '@/components/ui/deferMount'
+import { usePagedLookup } from '@/hooks/usePagedLookup'
 
 interface ItemLine {
   itemId: string
@@ -33,8 +33,8 @@ const DirectStockIssueFormDrawerInner: FC<DirectStockIssueFormDrawerProps> = ({
   const [form] = Form.useForm<{ issuedTo: string; issueDate?: dayjs.Dayjs }>()
   const [itemLines, setItemLines] = useState<ItemLine[]>([])
   const [pendingItemId, setPendingItemId] = useState<string>()
-  const { data: items, loadMore: loadMoreItems, hasMore: hasMoreItems } = useProcurementItems(false)
-  const { data: employees } = useEmployees()
+  const { data: items, select: itemsSelect } = useProcurementItems(false)
+  const { data: employees, select: employeesSelect } = usePagedLookup(useEmployees)
   const { mutateAsync: createDirectIssue, isPending } = useCreateDirectStockIssue()
 
   const itemOptions = items
@@ -128,6 +128,7 @@ const DirectStockIssueFormDrawerInner: FC<DirectStockIssueFormDrawerProps> = ({
               >
                 <Select
                   placeholder="Select employee"
+                  {...employeesSelect}
                   options={employeeOptions}
                   showSearch
                   filterOption={(input, option) =>
@@ -159,7 +160,7 @@ const DirectStockIssueFormDrawerInner: FC<DirectStockIssueFormDrawerProps> = ({
                 value={pendingItemId}
                 onChange={setPendingItemId}
                 options={itemOptions}
-                popupRender={loadMoreRender(hasMoreItems, loadMoreItems)}
+                {...itemsSelect}
                 showSearch
                 allowClear
                 filterOption={(input, option) =>

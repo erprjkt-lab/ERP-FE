@@ -1,15 +1,14 @@
-import { ArrowLeftOutlined, DownloadOutlined, StopOutlined } from '@ant-design/icons'
+import { ArrowLeftOutlined, StopOutlined } from '@ant-design/icons'
 import { App, Button, Card, Col, Descriptions, Row, Skeleton, Space, Typography } from 'antd'
 import type { TableColumnsType } from 'antd'
 import type { FC } from 'react'
-import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { usePagePermission } from '@/hooks/usePagePermission'
 import { getErrorMessage } from '@/api/client'
-import { downloadDeliveryChallanPdf } from '@/api/deliveryChallans'
 import { DataTable } from '@/components/ui/DataTable'
 import { SUMMARY_PROPS } from '@/components/erp/detailSummary'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { PrintButton } from '@/components/ui/PrintButton'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import type { DeliveryChallanItem, DeliveryChallanItemStock } from '@/types/sales'
 import { CHALLAN_STATUS_BADGE, CHALLAN_STATUS_LABELS } from '../constants'
@@ -85,7 +84,6 @@ export const DeliveryChallanDetail: FC = () => {
   const { canModify } = usePagePermission()
   const { data: challan, isLoading } = useDeliveryChallan(id)
   const { mutateAsync: runCancel, isPending } = useCancelDeliveryChallan()
-  const [downloading, setDownloading] = useState(false)
 
   if (!challan) {
     return (
@@ -122,17 +120,6 @@ export const DeliveryChallanDetail: FC = () => {
     })
   }
 
-  const handleDownload = async () => {
-    setDownloading(true)
-    try {
-      await downloadDeliveryChallanPdf(Number(challan.id), challan.challanNumber)
-    } catch (error) {
-      message.error(getErrorMessage(error))
-    } finally {
-      setDownloading(false)
-    }
-  }
-
   return (
     <div>
       <PageHeader
@@ -151,9 +138,10 @@ export const DeliveryChallanDetail: FC = () => {
             >
               Back
             </Button>
-            <Button icon={<DownloadOutlined />} loading={downloading} onClick={handleDownload}>
-              Download PDF
-            </Button>
+            <PrintButton
+              path={`/api/v1/delivery-challans/${challan.id}/pdf`}
+              fileName={challan.challanNumber}
+            />
             {canModify && (
               <Button
                 danger

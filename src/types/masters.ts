@@ -210,21 +210,17 @@ export interface PackingMaterial extends BaseEntity {
 }
 
 // Placeholder schema — spec spreadsheet has no field list for Fixture yet.
+/** Production tooling master, stored on ERP-BE (`/fixtures`). */
 export interface Fixture extends BaseEntity {
   code: string
   name: string
-  category: string
-  uom: string
-  price?: number
+  description?: string
+  status: Status
 }
 
-// Placeholder schema — spec spreadsheet has no field list for Die/Block yet.
-export interface DieBlock extends BaseEntity {
-  code: string
-  name: string
-  category: string
-  uom: string
-  price?: number
+/** Production tooling master, stored on ERP-BE (`/dies-blocks`). */
+export interface DieBlock extends Fixture {
+  type?: string
 }
 
 export interface ItemCategory extends BaseEntity {

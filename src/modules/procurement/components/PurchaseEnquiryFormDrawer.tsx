@@ -1,6 +1,5 @@
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons'
 import { App, Button, DatePicker, Form, Input, InputNumber, Radio, Select, Typography } from 'antd'
-import { loadMoreRender } from '@/components/ui/loadMoreRender'
 import dayjs from 'dayjs'
 import type { FC } from 'react'
 import { useEffect, useState } from 'react'
@@ -31,10 +30,14 @@ import type {
   PurchaseEnquiryManualInput,
   PurchaseEnquirySupplierInput,
 } from '../hooks/usePurchaseEnquiries'
-import { usePurchaseRequisitions } from '../hooks/usePurchaseRequisitions'
+import {
+  useApprovedRequisitionLookup,
+  usePurchaseRequisitionsByIds,
+} from '../hooks/usePurchaseRequisitions'
 import { getErrorMessage } from '@/api/client'
 import { formatDateTime } from '@/utils/date'
 import { deferMount } from '@/components/ui/deferMount'
+import { savedItemLabels, savedLabels, usePagedLookup } from '@/hooks/usePagedLookup'
 
 type Mode = 'manual' | 'fromRequisitions'
 
@@ -85,10 +88,33 @@ const PurchaseEnquiryFormDrawerInner: FC<PurchaseEnquiryFormDrawerProps> = ({
   }
 
   const { data: enquiry, isLoading: loadingRecord } = usePurchaseEnquiry(enquiryId)
-  const { data: suppliers = [] } = useSuppliers()
-  const { data: items, loadMore: loadMoreItems, hasMore: hasMoreItems } = useProcurementItems()
-  const { data: requisitions } = usePurchaseRequisitions()
-  const { data: uoms = [] } = useUoms()
+  const { data: suppliers, select: suppliersSelect } = usePagedLookup(useSuppliers, {
+    saved: savedLabels((enquiry?.suppliers ?? []).map(s => [s.supplierId, s.supplierName])),
+  })
+  // The item picker and UOM list only feed the item grid, which is on screen
+  // for a manual enquiry or an edit — never for one built from requisitions,
+  // whose items and units arrive with the requisitions. Its item names come
+  // from this form's own UOM list, so the item hooks' name lookups are off.
+  const needsItemGrid = isEdit || mode === 'manual'
+  const { data: items, select: itemsSelect } = useProcurementItems(
+    false,
+    needsItemGrid,
+    undefined,
+    savedItemLabels(enquiry?.items),
+  )
+  // Likewise the requisition list is only on screen when building from them.
+  // Approved requisitions only, searched (by number) and paged on ERP-BE.
+  const {
+    data: requisitions,
+    select: requisitionsSelect,
+    isLoading: requisitionsLoading,
+  } = usePagedLookup(useApprovedRequisitionLookup, {
+    enabled: !isEdit && mode === 'fromRequisitions',
+  })
+  const { data: uoms, select: uomsSelect } = usePagedLookup(useUoms, {
+    enabled: needsItemGrid,
+    saved: savedLabels((enquiry?.items ?? []).map(i => [i.uomId, i.uomName])),
+  })
   const selectedReqIds = Form.useWatch('requisitionIds', form) as string[] | undefined
   const { mutateAsync: createManual, isPending: creatingManual } = useCreatePurchaseEnquiryManual()
   const { mutateAsync: createFromRequisitions, isPending: creatingFromPr } =
@@ -100,9 +126,16 @@ const PurchaseEnquiryFormDrawerInner: FC<PurchaseEnquiryFormDrawerProps> = ({
   const requisitionOptions = requisitions
     .filter(pr => pr.status === 'APPROVED')
     .map(pr => ({ label: pr.requisitionNumber, value: pr.id }))
-  // The requisition list already carries each PR's items, so the selected ones
-  // are filtered from it rather than re-fetched one detail call per PR.
-  const selectedPrs = (requisitions ?? []).filter(pr => (selectedReqIds ?? []).includes(pr.id))
+  // The requisition list already carries each PR's items, so a selected PR is
+  // read from it rather than re-fetched. The list is only the newest 100,
+  // though, so a PR seeded from an older requisition's page is fetched on its
+  // own — only once the list has loaded, so the normal case costs nothing.
+  const listedPrs = requisitions.filter(pr => (selectedReqIds ?? []).includes(pr.id))
+  const unlistedIds = requisitionsLoading
+    ? []
+    : (selectedReqIds ?? []).filter(id => !requisitions.some(pr => pr.id === id))
+  const fetchedPrs = usePurchaseRequisitionsByIds(unlistedIds)
+  const selectedPrs = [...listedPrs, ...fetchedPrs]
   const previewItems = selectedPrs.flatMap(pr =>
     pr.items
       .filter(item => item.pendingQty > 0)
@@ -319,6 +352,7 @@ const PurchaseEnquiryFormDrawerInner: FC<PurchaseEnquiryFormDrawerProps> = ({
                   mode="multiple"
                   placeholder="Select suppliers"
                   options={supplierOptions}
+                  {...suppliersSelect}
                   showSearch
                   filterOption={(input, option) =>
                     String(option?.label ?? '')
@@ -365,7 +399,10 @@ const PurchaseEnquiryFormDrawerInner: FC<PurchaseEnquiryFormDrawerProps> = ({
                   <Select
                     mode="multiple"
                     placeholder="Select approved requisitions with pending items"
+                    {...requisitionsSelect}
                     options={requisitionOptions}
+                    showSearch
+                    optionFilterProp="label"
                   />
                 </Form.Item>
 
@@ -461,7 +498,7 @@ const PurchaseEnquiryFormDrawerInner: FC<PurchaseEnquiryFormDrawerProps> = ({
                                 <Select
                                   placeholder="Select item"
                                   options={itemOptions}
-                                  popupRender={loadMoreRender(hasMoreItems, loadMoreItems)}
+                                  {...itemsSelect}
                                   showSearch
                                   filterOption={(input, option) =>
                                     String(option?.label ?? '')
@@ -489,6 +526,9 @@ const PurchaseEnquiryFormDrawerInner: FC<PurchaseEnquiryFormDrawerProps> = ({
                               >
                                 <Select
                                   placeholder="UOM"
+                                  {...uomsSelect}
+                                  showSearch
+                                  optionFilterProp="label"
                                   options={uoms.map(u => ({ label: u.name, value: u.id }))}
                                 />
                               </Form.Item>

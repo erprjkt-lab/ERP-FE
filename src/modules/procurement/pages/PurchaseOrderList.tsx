@@ -5,11 +5,15 @@ import type { FC } from 'react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { getErrorMessage } from '@/api/client'
+import { DateRangeFilter } from '@/components/ui/DateRangeFilter'
+import type { DateRangeParams } from '@/api/dateRange'
 import { DataTable } from '@/components/ui/DataTable'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { usePagePermission } from '@/hooks/usePagePermission'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import type { TableActionItem } from '@/components/ui'
+import { usePdfDownload, type PdfDownload } from '@/hooks/usePdfDownload'
 import type { PurchaseOrderItemRow } from '@/types/procurement'
 import { PurchaseOrderFormDrawer } from '../components/PurchaseOrderFormDrawer'
 import { PO_STATUS_BADGE, PO_STATUS_LABELS } from '../constants'
@@ -90,6 +94,7 @@ const getOrderActions = (
     onView: (record: PurchaseOrderItemRow) => void
     onEdit: (record: PurchaseOrderItemRow) => void
     onApprove: (record: PurchaseOrderItemRow) => void
+    pdf: PdfDownload
     can: { modify: boolean; approve: boolean }
   },
 ): TableActionItem[] => {
@@ -101,6 +106,11 @@ const getOrderActions = (
       variant: 'default',
       onClick: () => a.onView(record),
     },
+    a.pdf.item({
+      path: `/api/v1/purchase-orders/${record.purchaseOrderId}/pdf`,
+      fileName: record.poNumber,
+      key: record.purchaseOrderId,
+    }),
   ]
 
   if (record.status === 'PENDING_APPROVAL') {
@@ -138,13 +148,28 @@ export const PurchaseOrderList: FC = () => {
   const filters = useProcurementFilters('order')
   const setFilter = useProcurementStore(s => s.setFilter)
   const resetFilters = useProcurementStore(s => s.resetFilter)
-  // Status is filtered server-side; search only narrows the loaded page.
+  // Status and search (PO no., item code or name) both run on ERP-BE, so a match
+  // on any page is found — not just one on the page in hand.
+  const search = useDebouncedValue(filters.search.trim(), 300)
+  // Date window, filtered on ERP-BE across every page.
+  const [dates, setDates] = useState<DateRangeParams>({})
+  const [lastSearch, setLastSearch] = useState(search)
+  if (lastSearch !== search) {
+    setLastSearch(search)
+    setPage(1)
+  }
   const {
     data: items,
     meta,
     isLoading,
     isFetching,
-  } = usePurchaseOrderItems({ page, perPage: pageSize, status: filters.status })
+  } = usePurchaseOrderItems({
+    page,
+    perPage: pageSize,
+    status: filters.status,
+    search: search || undefined,
+    ...dates,
+  })
 
   const handleApprove = async (record: PurchaseOrderItemRow) => {
     try {
@@ -157,9 +182,9 @@ export const PurchaseOrderList: FC = () => {
 
   const columns = getColumns()
 
-  const filtered = items.filter(
-    row => !filters.search || row.poNumber.toLowerCase().includes(filters.search.toLowerCase()),
-  )
+  const filtered = items
+
+  const pdf = usePdfDownload()
 
   const rowActions = {
     onView: (record: PurchaseOrderItemRow) =>
@@ -167,6 +192,7 @@ export const PurchaseOrderList: FC = () => {
     onEdit: (record: PurchaseOrderItemRow) =>
       setDrawerState({ mode: 'edit', id: record.purchaseOrderId }),
     onApprove: handleApprove,
+    pdf,
     can: { modify: canModify, approve: canApprove },
   }
 
@@ -189,9 +215,18 @@ export const PurchaseOrderList: FC = () => {
         }
       >
         <Row gutter={[12, 12]} align="middle">
+          <Col xs={24} sm={12} md={7}>
+            <DateRangeFilter
+              value={dates}
+              onChange={value => {
+                setDates(value)
+                setPage(1)
+              }}
+            />
+          </Col>
           <Col xs={24} sm={12} md={8}>
             <Input.Search
-              placeholder="Search by PO #..."
+              placeholder="Search by PO #, item code or name..."
               value={filters.search}
               onChange={e => setFilter('order', 'search', e.target.value)}
               allowClear

@@ -8,6 +8,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { DataTable } from '@/components/ui/DataTable'
 import { SUMMARY_PROPS } from '@/components/erp/detailSummary'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { PrintButton } from '@/components/ui/PrintButton'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import type { PurchaseRequisitionItem } from '@/types/procurement'
 import { PurchaseEnquiryFormDrawer } from '../components/PurchaseEnquiryFormDrawer'
@@ -124,6 +125,10 @@ export const PurchaseRequisitionDetail: FC = () => {
             <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/purchase/requisitions')}>
               Back
             </Button>
+            <PrintButton
+              path={`/api/v1/purchase-requisitions/${requisition.id}/pdf`}
+              fileName={requisition.requisitionNumber}
+            />
             {requisition.status === 'PENDING_APPROVAL' && (
               <>
                 {canModify && (

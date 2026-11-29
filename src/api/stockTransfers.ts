@@ -1,9 +1,19 @@
 import { apiRequest } from '@/api/client'
 import type { ApiEnvelope, PaginatedEnvelope } from '@/types/api'
 import type { ApiStockTransfer, CreateStockTransferPayload } from '@/types/api/inventory'
+import type { DatedPageParams } from './openingStocks'
 
-export function listStockTransfers(): Promise<PaginatedEnvelope<ApiStockTransfer>> {
-  return apiRequest('/api/v1/stock-transfers', { query: { per_page: 100 } })
+export function listStockTransfers(
+  params: DatedPageParams = {},
+): Promise<PaginatedEnvelope<ApiStockTransfer>> {
+  return apiRequest('/api/v1/stock-transfers', {
+    query: {
+      page: params.page ?? 1,
+      per_page: params.perPage ?? 20,
+      ...(params.fromDate ? { from_date: params.fromDate } : {}),
+      ...(params.toDate ? { to_date: params.toDate } : {}),
+    },
+  })
 }
 
 export function getStockTransfer(id: number): Promise<ApiEnvelope<ApiStockTransfer>> {

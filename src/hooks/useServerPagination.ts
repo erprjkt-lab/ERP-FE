@@ -2,15 +2,25 @@ import { useState } from 'react'
 
 /** Page state for a list whose rows come back one page at a time from ERP-BE.
  *
- * Page size defaults to 100 rather than the table's usual 20: several of these
- * endpoints have no `search` on ERP-BE yet, so their pages still match text
- * against the rows they hold. A large page keeps that match as wide as it was
- * before paging existed, while rows past the first hundred finally become
- * reachable. Drop the default to 20 once those endpoints accept a search term.
+ * `resetKey` is whatever narrows the list on the server (search text, status…):
+ * when it changes the list jumps back to page 1, since page 4 of the old result
+ * may not exist in the new one.
+ *
+ * A list whose endpoint has no `search` on ERP-BE yet still matches text against
+ * the rows it holds; those pass a large page size so that match stays as wide as
+ * it can be until the endpoint accepts a search term.
  */
-export function useServerPagination(defaultPageSize = 100) {
+export function useServerPagination(defaultPageSize = 20, resetKey = '') {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(defaultPageSize)
+  const [lastKey, setLastKey] = useState(resetKey)
+
+  // Adjusting state while rendering (React's documented pattern for "reset when
+  // a value changes") rather than an effect, so the stale page is never fetched.
+  if (lastKey !== resetKey) {
+    setLastKey(resetKey)
+    setPage(1)
+  }
 
   return {
     page,

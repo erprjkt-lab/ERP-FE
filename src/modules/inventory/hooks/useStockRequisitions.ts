@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   approveStockRequisition,
   cancelStockRequisition,
@@ -77,7 +77,7 @@ function toStockRequisition(api: ApiStockRequisition): StockRequisition {
       (api.approved_by != null ? String(api.approved_by) : null),
     approvedAt: api.approved_at,
     createdAt: api.created_at ?? '',
-    updatedAt: api.created_at ?? '',
+    updatedAt: api.updated_at ?? api.created_at ?? '',
   }
 }
 
@@ -125,9 +125,14 @@ function toUpdatePayload(input: Partial<StockRequisitionInput>): UpdateStockRequ
 export function useStockRequisitions(params: StockRequisitionListParams = {}) {
   const query = useQuery({
     queryKey: ['stock-requisitions', params],
-    queryFn: async () => (await listStockRequisitions(params)).data,
+    queryFn: () => listStockRequisitions(params),
+    placeholderData: keepPreviousData,
   })
-  return { data: (query.data ?? []).map(toStockRequisition), isLoading: query.isLoading }
+  return {
+    data: (query.data?.data ?? []).map(toStockRequisition),
+    meta: query.data?.meta,
+    isLoading: query.isLoading,
+  }
 }
 
 export function useStockRequisition(id: string | undefined) {
@@ -159,11 +164,17 @@ export function useUpdateStockRequisition() {
     mutationFn: async ({
       id,
       payload,
+      updatedAt,
     }: {
       id: string
       payload: Partial<StockRequisitionInput>
+      /** The record's `updatedAt` as the form loaded it; ERP-BE answers 409 if it changed since. */
+      updatedAt?: string
     }) => {
-      const result = await updateStockRequisition(Number(id), toUpdatePayload(payload))
+      const result = await updateStockRequisition(Number(id), {
+        ...toUpdatePayload(payload),
+        updated_at: updatedAt || undefined,
+      })
       return toStockRequisition(result.data)
     },
     onSuccess: (_result, variables) => {

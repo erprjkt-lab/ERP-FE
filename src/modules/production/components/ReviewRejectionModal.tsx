@@ -11,7 +11,8 @@ import type {
   RejectionDecision,
   RejectionOrigin,
 } from '@/types/production'
-import { useCreateRejectionReview, useRejectionReasons } from '../hooks/useRejections'
+import { useCreateRejectionReview, useActiveRejectionReasons } from '../hooks/useRejections'
+import { usePagedLookup } from '@/hooks/usePagedLookup'
 
 export interface ReviewRejectionModalProps {
   open: boolean
@@ -49,8 +50,8 @@ export const ReviewRejectionModal: FC<ReviewRejectionModalProps> = ({
   const { canWrite } = useModulePermission('rejections')
   const { message } = App.useApp()
   const [form] = Form.useForm<ReviewFormValues>()
-  const { data: reasons } = useRejectionReasons({ status: 1 })
-  const { data: machines = [] } = useMachines()
+  const { data: reasons, select: reasonsSelect } = usePagedLookup(useActiveRejectionReasons)
+  const { data: machines, select: machinesSelect } = usePagedLookup(useMachines)
   const { mutateAsync: createReview, isPending } = useCreateRejectionReview(rejection?.id)
 
   const decision = Form.useWatch('decision', form)
@@ -158,6 +159,7 @@ export const ReviewRejectionModal: FC<ReviewRejectionModalProps> = ({
             >
               <Select
                 placeholder="Select machine"
+                {...machinesSelect}
                 options={machineOptions}
                 showSearch
                 filterOption={(input, option) =>
@@ -187,6 +189,9 @@ export const ReviewRejectionModal: FC<ReviewRejectionModalProps> = ({
           >
             <Select
               placeholder={decision ? 'Select reason' : 'Pick a decision first'}
+              {...reasonsSelect}
+              showSearch
+              optionFilterProp="label"
               options={reasonOptions}
               disabled={!decision}
               notFoundContent={

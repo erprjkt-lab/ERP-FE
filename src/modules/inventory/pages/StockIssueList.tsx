@@ -4,6 +4,7 @@ import type { TableColumnsType } from 'antd'
 import type { FC } from 'react'
 import { useState } from 'react'
 import { usePagePermission } from '@/hooks/usePagePermission'
+import { useServerPagination } from '@/hooks/useServerPagination'
 import { DataTable } from '@/components/ui/DataTable'
 import { PageHeader } from '@/components/ui/PageHeader'
 import type { TableActionItem } from '@/components/ui'
@@ -16,6 +17,9 @@ import { useAllStockIssues } from '../hooks/useStockIssues'
 import { useStockRequisitions } from '../hooks/useStockRequisitions'
 import { IssueMaterialList } from './IssueMaterialList'
 import { formatDateTime } from '@/utils/date'
+import { usePagedLookup } from '@/hooks/usePagedLookup'
+import { DateRangeFilter, dateRangeKey } from '@/components/ui/DateRangeFilter'
+import type { DateRangeParams } from '@/api/dateRange'
 
 const getColumns = (): TableColumnsType<StockIssue> => [
   { title: 'Date', dataIndex: 'issueDate', key: 'issueDate', width: 120, render: formatDateTime },
@@ -54,9 +58,23 @@ export const StockIssueList: FC = () => {
   const [locationId, setLocationId] = useState<string | undefined>()
   const [drawerOpen, setDrawerOpen] = useState(false)
 
-  const { data: items, isLoading: loadingItems } = useProcurementItems(false)
-  const { data: locations } = useLocations()
-  const { data: issues, isLoading } = useAllStockIssues({
+  const { data: items, isLoading: loadingItems, select: itemsSelect } = useProcurementItems(false)
+  const { data: locations, select: locationsSelect } = usePagedLookup(useLocations)
+  // Date window, filtered on ERP-BE across every page.
+  const [dates, setDates] = useState<DateRangeParams>({})
+  const { page, pageSize, paginationProps } = useServerPagination(
+    20,
+    `${itemId}|${locationId}|${dateRangeKey(dates)}`,
+  )
+  const {
+    data: issues,
+    meta,
+    isLoading,
+  } = useAllStockIssues({
+    page,
+    per_page: pageSize,
+    from_date: dates.fromDate,
+    to_date: dates.toDate,
     item_id: itemId ? Number(itemId) : undefined,
     location_id: locationId ? Number(locationId) : undefined,
   })
@@ -86,6 +104,9 @@ export const StockIssueList: FC = () => {
             children: (
               <>
                 <Row gutter={[12, 12]} align="middle" style={{ marginBottom: 12 }}>
+                  <Col xs={24} sm={12} md={7}>
+                    <DateRangeFilter value={dates} onChange={setDates} />
+                  </Col>
                   <Col xs={24} sm={12} md={8}>
                     <Select
                       showSearch
@@ -98,6 +119,7 @@ export const StockIssueList: FC = () => {
                       filterOption={(input, option) =>
                         (option?.label as string).toLowerCase().includes(input.toLowerCase())
                       }
+                      {...itemsSelect}
                       options={items.map(item => ({
                         value: item.id,
                         label: `${item.code} — ${item.name}`,
@@ -111,6 +133,9 @@ export const StockIssueList: FC = () => {
                       style={{ width: '100%' }}
                       value={locationId}
                       onChange={setLocationId}
+                      {...locationsSelect}
+                      showSearch
+                      optionFilterProp="label"
                       options={locations.map(l => ({ value: l.id, label: l.name }))}
                     />
                   </Col>
@@ -131,6 +156,7 @@ export const StockIssueList: FC = () => {
                     rowKey="id"
                     loading={isLoading}
                     totalLabel="issues"
+                    pagination={paginationProps(meta?.total)}
                   />
                 </Card>
               </>

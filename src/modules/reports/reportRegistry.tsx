@@ -33,14 +33,17 @@ export interface ReportDefinition<T = ReportRowRecord> {
   title: string
   description: string
   category: ReportCategory
-  /** ERP-BE permission guarding the endpoint (config/rbac_modules.php). */
-  permission: string
+  /** ERP-BE module guarding the endpoint: one per report area
+   *  (`reports-<area>` in config/rbac_modules.php), shared by its reports. */
+  module: string
   filters: ReportFilterKey[]
   columns: TableColumnsType<T>
   /** Rows carrying a nested array render it as an expanded sub-table. */
   expand?: { key: 'lines' | 'items'; columns: TableColumnsType<ReportRowRecord> }
   /** Sales funnel returns stage totals, not rows — it gets its own view. */
   custom?: 'sales-funnel'
+  /** ERP-BE streams this report's CSV itself; others are built here from the rows. */
+  exportPath?: string
 }
 
 /** Each report is authored against its own row type, then erased so the registry
@@ -65,8 +68,9 @@ const stockLedger: ReportDefinition<ApiStockLedgerReportRow> = {
   title: 'Stock Ledger',
   description: 'Full movement history, filterable by item, location and date.',
   category: 'stock',
-  permission: 'read report-stock-ledger',
+  module: 'reports-inventory',
   filters: ['item_id', 'location_id', 'transaction_type', 'from_date', 'to_date'],
+  exportPath: '/api/v1/reports/stock-ledger/export',
   columns: [
     { title: 'Date', dataIndex: 'transaction_date', render: dash },
     {
@@ -93,7 +97,7 @@ const stockValuation: ReportDefinition<ApiStockValuationReportRow> = {
   title: 'Stock Valuation',
   description: 'Quantity × average rate, per item and location.',
   category: 'stock',
-  permission: 'read report-stock-valuation',
+  module: 'reports-inventory',
   filters: ['item_id', 'location_id'],
   columns: [
     { title: 'Item Code', dataIndex: 'item_code' },
@@ -111,7 +115,7 @@ const reorder: ReportDefinition<ApiReorderReportRow> = {
   title: 'Reorder / Low Stock',
   description: 'Items below their safety reorder level, with shortfall.',
   category: 'stock',
-  permission: 'read report-reorder',
+  module: 'reports-inventory',
   filters: ['item_id', 'location_id'],
   columns: [
     { title: 'Item Code', dataIndex: 'item_code' },
@@ -133,7 +137,7 @@ const stockTransfer: ReportDefinition<ApiStockTransferReportRow> = {
   title: 'Stock Transfer',
   description: 'Transfers between locations over a period.',
   category: 'stock',
-  permission: 'read report-stock-transfer',
+  module: 'reports-inventory',
   filters: ['from_location_id', 'to_location_id', 'from_date', 'to_date'],
   columns: [
     { title: 'Transfer No', dataIndex: 'transfer_number' },
@@ -159,7 +163,7 @@ const openingVsCurrent: ReportDefinition<ApiOpeningVsCurrentReportRow> = {
   title: 'Opening vs Current Stock',
   description: 'Variance between opening and current quantity.',
   category: 'stock',
-  permission: 'read report-opening-vs-current',
+  module: 'reports-inventory',
   filters: ['item_id', 'location_id'],
   columns: [
     { title: 'Item Code', dataIndex: 'item_code' },
@@ -185,7 +189,7 @@ const salesRegister: ReportDefinition<ApiSalesRegisterReportRow> = {
   title: 'Sales Register',
   description: 'Invoice values by date range, customer and status.',
   category: 'sales',
-  permission: 'read report-sales-register',
+  module: 'reports-sales',
   filters: ['party_id', 'status', 'from_date', 'to_date'],
   columns: [
     { title: 'Invoice No', dataIndex: 'invoice_number' },
@@ -203,7 +207,7 @@ const orderFulfillment: ReportDefinition<ApiOrderFulfillmentReportRow> = {
   title: 'Order Fulfillment',
   description: 'Ordered vs dispatched quantity per sales order line.',
   category: 'sales',
-  permission: 'read report-order-fulfillment',
+  module: 'reports-sales',
   filters: ['party_id', 'status', 'from_date', 'to_date'],
   columns: [
     { title: 'Order No', dataIndex: 'order_number' },
@@ -234,7 +238,7 @@ const customerSalesSummary: ReportDefinition<ApiCustomerSalesSummaryReportRow> =
   title: 'Customer-wise Sales Summary',
   description: 'Revenue and invoice count ranked by customer.',
   category: 'sales',
-  permission: 'read report-customer-sales-summary',
+  module: 'reports-sales',
   filters: ['from_date', 'to_date'],
   columns: [
     { title: 'Customer', dataIndex: 'party_name' },
@@ -248,7 +252,7 @@ const salesFunnel: ReportDefinition = {
   title: 'Sales Funnel Conversion',
   description: 'Enquiry → Quotation → Order → Challan → Invoice, with drop-off per stage.',
   category: 'sales',
-  permission: 'read report-sales-funnel',
+  module: 'reports-sales',
   filters: ['from_date', 'to_date'],
   columns: [],
   custom: 'sales-funnel',
@@ -261,7 +265,7 @@ const jobCardStatus: ReportDefinition<ApiJobCardStatusReportRow> = {
   title: 'Job Card Status',
   description: 'Every job card with its stage, target date and overdue flag.',
   category: 'production',
-  permission: 'read report-job-card-status',
+  module: 'reports-production',
   filters: ['status', 'item_id', 'party_id', 'overdue_only', 'from_date', 'to_date'],
   columns: [
     { title: 'Job Card', dataIndex: 'job_card_number' },
@@ -290,7 +294,7 @@ const productionOutput: ReportDefinition<ApiProductionOutputReportRow> = {
   title: 'Production Output',
   description: 'Receipt quantities against planned, per job card.',
   category: 'production',
-  permission: 'read report-production-output',
+  module: 'reports-production',
   filters: ['job_card_id', 'from_date', 'to_date'],
   columns: [
     { title: 'Job Card', dataIndex: 'job_card_number' },
@@ -307,7 +311,7 @@ const rejections: ReportDefinition<ApiRejectionReportRow> = {
   title: 'Rejection Report',
   description: 'Rejection quantity by item, process and reason.',
   category: 'production',
-  permission: 'read report-rejections',
+  module: 'reports-production',
   filters: ['job_card_id', 'review_status', 'from_date', 'to_date'],
   columns: [
     { title: 'Job Card', dataIndex: 'job_card_number' },
@@ -325,7 +329,7 @@ const outsourceChallans: ReportDefinition<ApiOutsourceChallanReportRow> = {
   title: 'Outsource Challan',
   description: 'Material sent versus received back, with ageing.',
   category: 'production',
-  permission: 'read report-outsource-challans',
+  module: 'reports-production',
   filters: ['job_card_id', 'status', 'from_date', 'to_date'],
   columns: [
     { title: 'Job Card', dataIndex: 'job_card_number' },
@@ -351,7 +355,7 @@ const grnRegister: ReportDefinition<ApiGrnRegisterReportRow> = {
   title: 'GRN Register',
   description: 'All goods receipts with QC status, by supplier and date.',
   category: 'purchase',
-  permission: 'read report-grn-register',
+  module: 'reports-purchase',
   filters: ['supplier_id', 'status', 'from_date', 'to_date'],
   columns: [
     { title: 'GRN No', dataIndex: 'grn_no' },
@@ -368,7 +372,7 @@ const supplierPerformance: ReportDefinition<ApiSupplierPerformanceReportRow> = {
   title: 'Supplier Performance',
   description: 'Receipt volume and rejection rate per supplier.',
   category: 'purchase',
-  permission: 'read report-supplier-performance',
+  module: 'reports-purchase',
   filters: ['from_date', 'to_date'],
   columns: [
     { title: 'Supplier', dataIndex: 'supplier_name' },
@@ -391,7 +395,7 @@ const poStatus: ReportDefinition<ApiPurchaseOrderStatusReportRow> = {
   title: 'Purchase Order Status',
   description: 'Ordered versus received quantity per purchase order line.',
   category: 'purchase',
-  permission: 'read report-po-status',
+  module: 'reports-purchase',
   filters: ['supplier_id', 'status', 'from_date', 'to_date'],
   columns: [
     { title: 'PO No', dataIndex: 'po_number' },
@@ -424,7 +428,7 @@ const inspectionSummary: ReportDefinition<ApiInspectionSummaryReportRow> = {
   title: 'Inspection Summary',
   description: 'Pass/fail rate by inspection parameter.',
   category: 'quality',
-  permission: 'read report-inspection-summary',
+  module: 'reports-production',
   filters: ['from_date', 'to_date'],
   columns: [
     { title: 'Parameter', dataIndex: 'parameter_name' },
@@ -447,7 +451,7 @@ const customerComplaints: ReportDefinition<ApiCustomerComplaintsReportRow> = {
   title: 'Customer Complaints',
   description: 'Complaints by customer and status, with resolution activity.',
   category: 'quality',
-  permission: 'read report-customer-complaints',
+  module: 'reports-sales',
   filters: ['party_id', 'status', 'from_date', 'to_date'],
   columns: [
     { title: 'Complaint No', dataIndex: 'complaint_number' },
@@ -468,7 +472,7 @@ const auditLog: ReportDefinition<ApiAuditLogReportRow> = {
   title: 'Audit / Activity Log',
   description: 'Who created or modified which document, and when.',
   category: 'system',
-  permission: 'read report-audit-log',
+  module: 'reports-hr',
   filters: ['document_type', 'from_date', 'to_date'],
   columns: [
     { title: 'Document Type', dataIndex: 'document_type' },

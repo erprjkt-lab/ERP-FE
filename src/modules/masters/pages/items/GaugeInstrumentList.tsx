@@ -1,6 +1,9 @@
+import { Skeleton } from 'antd'
 import dayjs from 'dayjs'
 import type { FC } from 'react'
+import { useState } from 'react'
 import { SimpleMasterList } from '@/components/erp/SimpleMasterList'
+import { useServerPagination } from '@/hooks/useServerPagination'
 import { FormField } from '@/components/ui/FormField'
 import type { GaugeInstrument } from '@/types/masters'
 import {
@@ -15,11 +18,17 @@ import { formatDateTime } from '@/utils/date'
 const DATE_FORMAT = 'YYYY-MM-DD'
 
 export const GaugeInstrumentList: FC = () => {
-  const { data: gaugeInstruments = [], isLoading } = useGaugeInstruments()
+  const { page, pageSize, paginationProps } = useServerPagination(20)
+  const { data: gaugeInstruments = [], meta, isLoading } = useGaugeInstruments(page, pageSize)
   const { mutateAsync: createGaugeInstrument } = useCreateGaugeInstrument()
   const { mutateAsync: updateGaugeInstrument } = useUpdateGaugeInstrument()
   const { mutateAsync: deleteGaugeInstrument } = useDeleteGaugeInstrument()
-  const { data: categories = [] } = useItemCategories()
+  // The form's dropdown lists load the first time the drawer opens, not with
+  // the page: most visits only read the table.
+  const [formOpened, setFormOpened] = useState(false)
+  const { data: categories = [], isLoading: lookupsLoading } = useItemCategories(1, 200, {
+    enabled: formOpened,
+  })
 
   const categoryOptions = categories.map(c => ({ label: c.name, value: String(c.id) }))
 
@@ -33,6 +42,8 @@ export const GaugeInstrumentList: FC = () => {
       modalWidth={720}
       data={gaugeInstruments}
       loading={isLoading}
+      pagination={paginationProps(meta?.total)}
+      onOpen={() => setFormOpened(true)}
       columns={[
         { title: 'Code', dataIndex: 'code', key: 'code', width: 110 },
         { title: 'Name', dataIndex: 'name', key: 'name' },
@@ -52,30 +63,34 @@ export const GaugeInstrumentList: FC = () => {
           ? dayjs(record.calibrationDueDate, DATE_FORMAT)
           : undefined,
       })}
-      renderFields={() => (
-        <div className="erp-form-grid">
-          <FormField
-            label="Name"
-            name="name"
-            rules={[{ required: true, message: 'Name is required' }]}
-          />
-          <FormField label="Gauge Type" name="gaugeType" />
-          <FormField label="Instrument Range" name="instrumentRange" placeholder="e.g. 0-25mm" />
-          <FormField label="Accuracy" name="accuracy" placeholder="e.g. ±0.01mm" />
-          <FormField label="Least Count" name="leastCount" placeholder="e.g. 0.01mm" />
-          <FormField label="Calibration Frequency" name="calibrationFrequency" />
-          <FormField label="Calibration Due Date" name="calibrationDueDate" fieldType="date" />
-          <FormField label="Certificate Number" name="certificateNumber" />
-          <FormField label="Manufacturer" name="manufacturer" />
-          <FormField
-            label="Category"
-            name="categoryId"
-            fieldType="select"
-            options={categoryOptions}
-          />
-          <FormField label="Price" name="price" fieldType="number" />
-        </div>
-      )}
+      renderFields={() =>
+        lookupsLoading ? (
+          <Skeleton active />
+        ) : (
+          <div className="erp-form-grid">
+            <FormField
+              label="Name"
+              name="name"
+              rules={[{ required: true, message: 'Name is required' }]}
+            />
+            <FormField label="Gauge Type" name="gaugeType" />
+            <FormField label="Instrument Range" name="instrumentRange" placeholder="e.g. 0-25mm" />
+            <FormField label="Accuracy" name="accuracy" placeholder="e.g. ±0.01mm" />
+            <FormField label="Least Count" name="leastCount" placeholder="e.g. 0.01mm" />
+            <FormField label="Calibration Frequency" name="calibrationFrequency" />
+            <FormField label="Calibration Due Date" name="calibrationDueDate" fieldType="date" />
+            <FormField label="Certificate Number" name="certificateNumber" />
+            <FormField label="Manufacturer" name="manufacturer" />
+            <FormField
+              label="Category"
+              name="categoryId"
+              fieldType="select"
+              options={categoryOptions}
+            />
+            <FormField label="Price" name="price" fieldType="number" />
+          </div>
+        )
+      }
       onSubmit={async (values, editing) => {
         const payload = {
           name: values.name as string,

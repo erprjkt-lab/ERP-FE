@@ -20,6 +20,7 @@ import type {
   SalesOrderPayload,
 } from '@/types/api/sales'
 import type { SalesOrder, SalesOrderItem, SalesOrderItemRow, SalesOrderStatus } from '@/types/sales'
+import type { LookupOptions } from '@/hooks/usePagedLookup'
 
 export interface SalesOrderItemInput {
   itemId: string
@@ -129,6 +130,12 @@ export function useSalesOrders(params: SalesListParams = {}) {
     isLoading: query.isLoading,
     isFetching: query.isFetching,
   }
+}
+
+/** Confirmed orders in the (page, perPage, options) shape usePagedLookup drives —
+ *  the order picker on a delivery challan. */
+export function useConfirmedSalesOrders(page = 1, perPage = 50, { search }: LookupOptions = {}) {
+  return useSalesOrders({ status: 'CONFIRMED', page, perPage, search })
 }
 
 export function useSalesOrder(id: string | undefined) {

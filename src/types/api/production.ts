@@ -49,6 +49,8 @@ export interface ApiItemBomLine {
   component_name: string | null
   quantity_per_unit: number
   uom_id: number
+  /** ERP-BE 1819a79 — absent on a server not yet carrying it. */
+  uom_name?: string | null
   scrap_allowance_percent: number | null
   status: number
   created_at?: string | null
@@ -353,6 +355,9 @@ export interface CreateProcessLogPayload {
 export interface ApiJobCardChallanRequest {
   id: number
   job_card_id: number
+  /** ERP-BE ed84e61 — absent on a server not yet carrying it. */
+  job_card_number?: string | null
+  item_name?: string | null
   process_id: number
   process_name: string | null
   requested_qty: number
@@ -377,6 +382,9 @@ export interface ApiJobCardChallanItem {
   challan_id: number
   challan_request_id: number
   job_card_id: number
+  /** ERP-BE 56d465d — absent on a server not yet carrying it. */
+  job_card_number?: string | null
+  item_name?: string | null
   /** Carried down from the challan request: this line was sent out to redo
    *  rejected qty, so the log that receives it back belongs in the rework
    *  bucket. ERP-BE does not infer it from the challan item — it has to be
@@ -386,6 +394,8 @@ export interface ApiJobCardChallanItem {
   process_name: string | null
   dispatched_qty: number
   received_qty: number
+  /** Qty the vendor sent back rejected; counts as "back" (ERP-BE 1ef8bc3). */
+  rejected_qty?: number | string | null
   outstanding_qty: number
   rate: number | string | null
   amount: number | string | null
@@ -433,6 +443,8 @@ export interface JobCardFilters {
   party_id?: number
   from_date?: string
   to_date?: string
+  /** Job card number or item name (ERP-BE JobCardRepository). */
+  search?: string
 }
 
 // ---------- Rejections & Rejection Review ----------
@@ -441,6 +453,11 @@ export interface ApiRejection {
   id: number
   job_card_id: number
   job_card_number?: string | null
+  /** The job card's date, item and party, sent with the rejection (ERP-BE 915e7f3). */
+  job_card_date?: string | null
+  ordered_qty?: number | string | null
+  item_name?: string | null
+  party_name?: string | null
   process_id: number
   process_name?: string | null
   process_log_id: number | null

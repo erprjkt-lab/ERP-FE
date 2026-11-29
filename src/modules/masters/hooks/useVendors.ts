@@ -3,6 +3,7 @@ import { createVendor, deleteVendor, getVendor, listVendors, updateVendor } from
 import type { ApiParty, CreatePartyPayload, PartyPayload } from '@/types/api/masters'
 import type { Vendor } from '@/types/masters'
 import type { VendorInput } from '../store/mastersStore'
+import type { LookupOptions } from '@/hooks/usePagedLookup'
 
 // See useCustomers.ts for why cityId isn't resolvable from the API response.
 function toVendor(api: ApiParty): Vendor {
@@ -58,12 +59,17 @@ function toCreatePayload(input: VendorInput): CreatePartyPayload {
   return { ...buildPartyFields(input), party_name: input.name, mobile: input.mobile }
 }
 
-export function useVendors(page = 1, perPage = 100) {
+export function useVendors(
+  page = 1,
+  perPage = 100,
+  { search, enabled = true }: LookupOptions = {},
+) {
   const query = useQuery({
-    queryKey: ['vendors', page, perPage],
-    queryFn: () => listVendors(page, perPage),
+    queryKey: ['vendors', page, perPage, search ?? ''],
+    queryFn: () => listVendors(page, perPage, search),
     // Keeps the current page on screen while the next one loads.
     placeholderData: keepPreviousData,
+    enabled,
   })
 
   const data = query.data?.data.map(toVendor)

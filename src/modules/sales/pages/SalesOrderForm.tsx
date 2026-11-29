@@ -24,6 +24,7 @@ import { useSalesCustomers } from '../hooks/useSalesCustomers'
 import { useCreateSalesOrder, useSalesOrder, useUpdateSalesOrder } from '../hooks/useSalesOrders'
 import type { SalesOrderItemInput } from '../hooks/useSalesOrders'
 import { getErrorMessage } from '@/api/client'
+import { savedItemLabels, savedLabels, usePagedLookup } from '@/hooks/usePagedLookup'
 
 interface ItemRowValues {
   itemId: string
@@ -56,9 +57,16 @@ export const SalesOrderForm: FC = () => {
   const { message } = App.useApp()
   const [form] = Form.useForm<OrderFormValues>()
 
-  const { data: customers } = useSalesCustomers()
-  const { data: items } = useProcurementItems(false)
   const { data: existing, isLoading } = useSalesOrder(id)
+  const { data: customers, select: customersSelect } = usePagedLookup(useSalesCustomers, {
+    saved: savedLabels([[existing?.partyId, existing?.partyName]]),
+  })
+  const { data: items, select: itemsSelect } = useProcurementItems(
+    false,
+    true,
+    undefined,
+    savedItemLabels(existing?.items),
+  )
   const { mutateAsync: create, isPending: creating } = useCreateSalesOrder()
   const { mutateAsync: update, isPending: updating } = useUpdateSalesOrder()
 
@@ -90,12 +98,18 @@ export const SalesOrderForm: FC = () => {
     })
   }, [existing, form])
 
+  // A line kept from the saved record keeps the uom it was saved with: its
+  // item can sit past what the item picker has loaded, leaving no uom to
+  // read from the list — and ERP-BE requires one on every line.
+  const savedUomId = (itemId: string) =>
+    [...(existing?.items ?? [])].find(saved => String(saved.itemId) === String(itemId))?.uomId
+
   const handleFinish = async (values: OrderFormValues) => {
     const itemRows: SalesOrderItemInput[] = values.items.map(row => {
       const item = items.find(i => i.id === row.itemId)
       return {
         itemId: row.itemId,
-        uomId: item?.uomId ?? null,
+        uomId: item?.uomId ?? savedUomId(row.itemId) ?? null,
         qty: row.qty,
         rate: row.rate,
         discountPercent: row.discountPercent ?? null,
@@ -174,6 +188,7 @@ export const SalesOrderForm: FC = () => {
                 >
                   <Select
                     placeholder="Select customer"
+                    {...customersSelect}
                     options={customerOptions}
                     showSearch
                     filterOption={(input, option) =>
@@ -258,6 +273,7 @@ export const SalesOrderForm: FC = () => {
                             >
                               <Select
                                 placeholder="Select item"
+                                {...itemsSelect}
                                 options={rowItemOptions}
                                 showSearch
                                 filterOption={(input, option) =>

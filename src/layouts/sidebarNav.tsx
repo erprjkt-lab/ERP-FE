@@ -10,7 +10,6 @@ import {
   ToolOutlined,
 } from '@ant-design/icons'
 import type { ReactNode } from 'react'
-import { REPORTS } from '@/modules/reports/reportRegistry'
 import type { ApiSidebarNode } from '@/types/api/rbac'
 
 // Shaped to drop straight into antd's Menu `items`, whose own union keeps leaves and
@@ -69,6 +68,8 @@ export const MODULE_PAGES: Record<string, { path: string; label: string }[]> = {
     { path: '/masters/items/gauges-instruments', label: 'Gauge & Instruments' },
   ],
   'packing-materials': [{ path: '/masters/items/packing-materials', label: 'Packing Materials' }],
+  fixtures: [{ path: '/masters/items/fixtures', label: 'Fixtures' }],
+  'dies-blocks': [{ path: '/masters/items/dies-blocks', label: 'Dies / Blocks' }],
   'item-categories': [{ path: '/hsn-category-grade/item-categories', label: 'Item Categories' }],
   'hsn-codes': [{ path: '/hsn-category-grade/hsn-codes', label: 'HSN Codes' }],
   'material-grades': [{ path: '/hsn-category-grade/material-grades', label: 'Material Grades' }],
@@ -109,6 +110,8 @@ export const MODULE_PAGES: Record<string, { path: string; label: string }[]> = {
     { path: '/quality/inspection-parameters', label: 'Inspection Parameters' },
   ],
 
+  'company-info': [{ path: '/admin/company-info', label: 'Company Info' }],
+
   'customer-complaints': [{ path: '/quality/customer-complaints', label: 'Customer Complaints' }],
 
   // Two key shapes, both live. Deployments running the current registry send one
@@ -127,13 +130,13 @@ export const MODULE_PAGES: Record<string, { path: string; label: string }[]> = {
   ],
 
   // Reports are never listed individually in the sidebar — see isReportsFolder.
-  // Mapping the module keys anyway gives /reports its entry in the route-level
-  // permission map, and covers both key shapes ERP-BE has shipped.
+  // Mapping the area modules anyway gives /reports its entry in the route-level
+  // permission map.
   ...Object.fromEntries(
-    [
-      ...['sales', 'purchase', 'inventory', 'hr', 'production'].map(a => `reports-${a}`),
-      ...REPORTS.map(report => `report-${report.slug}`),
-    ].map(key => [key, [{ path: '/reports', label: 'Reports' }]]),
+    ['sales', 'purchase', 'inventory', 'hr', 'production'].map(area => [
+      `reports-${area}`,
+      [{ path: '/reports', label: 'Reports' }],
+    ]),
   ),
 }
 
@@ -176,12 +179,10 @@ export const pendingPath = (moduleKey: string) => `/pending/${moduleKey}`
  * folder itself still disappears when the employee has no report permission,
  * because ERP-BE sends no children in that case.
  *
- * Matched on the children's module keys rather than the folder's label, which BE
- * can rename. The prefix is `report` — not `report-` or `reports-` — because
- * ERP-BE has shipped both: one module per report (`report-<slug>`) and one per
- * area (`reports-<area>`). A deployment can be on either. */
+ * Matched on the children's module keys (`reports-<area>`) rather than the
+ * folder's label, which BE can rename. */
 const isReportsFolder = (node: ApiSidebarNode) =>
-  node.children.length > 0 && node.children.every(child => child.module_key?.startsWith('report'))
+  node.children.length > 0 && node.children.every(child => child.module_key?.startsWith('reports-'))
 
 /**
  * Turns the BE's permission-filtered menu tree into antd Menu items. Only the top
@@ -223,6 +224,59 @@ export function buildSidebarItems(nodes: ApiSidebarNode[], depth = 0): SidebarIt
   }
 
   return items
+}
+
+export const COMPANY_INFO_PATH = '/admin/company-info'
+
+const hasLeaf = (items: SidebarItem[], key: string): boolean =>
+  items.some(item => (isSubmenu(item) ? hasLeaf(item.children, key) : item.key === key))
+
+/**
+ * Adds Company Info to the sidebar while ERP-BE still leaves it out.
+ *
+ * The module exists in its `config/rbac_modules.php`, but the commit that added
+ * it shipped no menu row, so GET /menus/sidebar never mentions it and the page
+ * would be reachable only by typing the URL. This puts the entry in the tree
+ * by hand, and takes itself back out the moment the backend starts sending it,
+ * so there is nothing to remember to undo.
+ *
+ * It joins an existing Administration group rather than making a second one,
+ * because this deployment's menu table already has that folder even though the
+ * registry does not define it.
+ *
+ * `canReadCompanyInfo` comes from the user's own permission list rather than
+ * from the menu, for the same reason: BE governs the module but never mentions
+ * it here, and an entry everyone can see is an entry that 403s for most of them.
+ */
+export function withStaticAdminItems(
+  items: SidebarItem[],
+  canReadCompanyInfo: boolean,
+): SidebarItem[] {
+  if (!canReadCompanyInfo || hasLeaf(items, COMPANY_INFO_PATH)) return items
+
+  const companyInfo: SidebarLeaf = { key: COMPANY_INFO_PATH, label: 'Company Info' }
+  const administration = items.find(
+    (item): item is SidebarSubmenu =>
+      isSubmenu(item) && item.label.trim().toLowerCase() === 'administration',
+  )
+
+  if (administration) {
+    return items.map(item =>
+      item === administration
+        ? { ...administration, children: [...administration.children, companyInfo] }
+        : item,
+    )
+  }
+
+  return [
+    ...items,
+    {
+      key: 'folder-static-administration',
+      label: 'Administration',
+      icon: <SettingOutlined />,
+      children: [companyInfo],
+    },
+  ]
 }
 
 /**

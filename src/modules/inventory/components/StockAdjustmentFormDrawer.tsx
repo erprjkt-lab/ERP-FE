@@ -6,7 +6,6 @@ import { useEffect, useState } from 'react'
 import { getErrorMessage } from '@/api/client'
 import { FormDrawer } from '@/components/ui/FormDrawer'
 import { FormSection } from '@/components/ui/FormSection'
-import { loadMoreRender } from '@/components/ui/loadMoreRender'
 import { useProcurementItems } from '@/modules/procurement/hooks/useProcurementItems'
 import type { StockAdjustmentReason } from '@/types/inventory'
 import { STOCK_ADJUSTMENT_REASON_OPTIONS, STOCK_ADJUSTMENT_STATUS_BADGE } from '../constants'
@@ -19,6 +18,7 @@ import {
 import { useLocations } from '../hooks/useLocations'
 import { ItemLotAllocator, lotKey, parseLotKey } from './ItemLotAllocator'
 import { deferMount } from '@/components/ui/deferMount'
+import { savedItemLabels, savedLabels, usePagedLookup } from '@/hooks/usePagedLookup'
 
 interface AdjustmentFormValues {
   adjustmentDate: dayjs.Dayjs
@@ -49,9 +49,16 @@ const StockAdjustmentFormDrawerInner: FC<StockAdjustmentFormDrawerProps> = ({
   const [qtyByItem, setQtyByItem] = useState<Record<string, Record<string, number>>>({})
   const [pendingItemId, setPendingItemId] = useState<string>()
 
-  const { data: items, loadMore: loadMoreItems, hasMore: hasMoreItems } = useProcurementItems(false)
-  const { data: locations } = useLocations()
   const { data: existing, isLoading: loadingRecord } = useStockAdjustment(adjustmentId)
+  const { data: items, select: itemsSelect } = useProcurementItems(
+    false,
+    true,
+    undefined,
+    savedItemLabels(existing?.items),
+  )
+  const { data: locations, select: locationsSelect } = usePagedLookup(useLocations, {
+    saved: savedLabels([[existing?.locationId, existing?.locationName]]),
+  })
   const { mutateAsync: createAdjustment, isPending: creating } = useCreateStockAdjustment()
   const { mutateAsync: updateAdjustment, isPending: updating } = useUpdateStockAdjustment()
 
@@ -171,7 +178,7 @@ const StockAdjustmentFormDrawerInner: FC<StockAdjustmentFormDrawerProps> = ({
 
     try {
       if (isEdit && adjustmentId) {
-        await updateAdjustment({ id: adjustmentId, payload })
+        await updateAdjustment({ id: adjustmentId, payload, updatedAt: existing?.updatedAt })
       } else {
         await createAdjustment(payload)
       }
@@ -228,6 +235,7 @@ const StockAdjustmentFormDrawerInner: FC<StockAdjustmentFormDrawerProps> = ({
                 >
                   <Select
                     placeholder="Select location"
+                    {...locationsSelect}
                     options={locationOptions}
                     showSearch
                     // Counted quantities are keyed by the lot they were entered
@@ -267,7 +275,7 @@ const StockAdjustmentFormDrawerInner: FC<StockAdjustmentFormDrawerProps> = ({
                   value={pendingItemId}
                   onChange={setPendingItemId}
                   options={itemOptions}
-                  popupRender={loadMoreRender(hasMoreItems, loadMoreItems)}
+                  {...itemsSelect}
                   showSearch
                   allowClear
                   filterOption={(input, option) =>

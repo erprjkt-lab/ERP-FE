@@ -1,9 +1,10 @@
 import { ArrowRightOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons'
-import { App, Button, Card, Space, Tooltip, Typography } from 'antd'
+import { App, Button, Card, Col, Row, Space, Tooltip, Typography } from 'antd'
 import type { TableColumnsType } from 'antd'
 import type { FC } from 'react'
 import { useState } from 'react'
 import { usePagePermission } from '@/hooks/usePagePermission'
+import { useServerPagination } from '@/hooks/useServerPagination'
 import { getErrorMessage } from '@/api/client'
 import { DataTable } from '@/components/ui/DataTable'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -12,6 +13,8 @@ import type { StockTransfer, StockTransferItem } from '@/types/inventory'
 import { StockTransferFormDrawer } from '../components/StockTransferFormDrawer'
 import { useDeleteStockTransfer, useStockTransfers } from '../hooks/useStockTransfers'
 import { formatDateTime } from '@/utils/date'
+import { DateRangeFilter, dateRangeKey } from '@/components/ui/DateRangeFilter'
+import type { DateRangeParams } from '@/api/dateRange'
 
 const ITEM_COLUMNS: TableColumnsType<StockTransferItem> = [
   {
@@ -45,7 +48,15 @@ export const StockTransferList: FC = () => {
   const { message, modal } = App.useApp()
   const { canWrite, canDelete } = usePagePermission()
   const [drawerOpen, setDrawerOpen] = useState(false)
-  const { data: transfers, isLoading } = useStockTransfers()
+  // Paged on ERP-BE, so every entry is reachable, not just the newest 100.
+  // Date window, filtered on ERP-BE across every page.
+  const [dates, setDates] = useState<DateRangeParams>({})
+  const { page, pageSize, paginationProps } = useServerPagination(20, dateRangeKey(dates))
+  const {
+    data: transfers,
+    meta,
+    isLoading,
+  } = useStockTransfers({ page, perPage: pageSize, ...dates })
   const { mutateAsync: deleteTransfer } = useDeleteStockTransfer()
 
   const handleDelete = (record: StockTransfer) => {
@@ -126,7 +137,13 @@ export const StockTransferList: FC = () => {
             </Button>
           ) : undefined
         }
-      />
+      >
+        <Row gutter={[12, 12]} align="middle">
+          <Col xs={24} sm={12} md={7}>
+            <DateRangeFilter value={dates} onChange={setDates} />
+          </Col>
+        </Row>
+      </PageHeader>
 
       <Card
         style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
@@ -140,6 +157,7 @@ export const StockTransferList: FC = () => {
           rowKey="id"
           loading={isLoading}
           totalLabel="transfers"
+          pagination={paginationProps(meta?.total)}
           fillHeight
           rowActions={record => getStockTransferActions(record, handleDelete, canDelete)}
           expandable={{

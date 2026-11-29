@@ -6,6 +6,7 @@ import { getErrorMessage } from '@/api/client'
 import { SimpleMasterList } from '@/components/erp/SimpleMasterList'
 import { FormField } from '@/components/ui/FormField'
 import { StatusBadge } from '@/components/ui/StatusBadge'
+import { usePdfDownload } from '@/hooks/usePdfDownload'
 import type { StoreLocation } from '@/types/masters'
 import {
   useCreateLocation,
@@ -23,6 +24,7 @@ export const LocationList: FC = () => {
   const { mutateAsync: updateLocation } = useUpdateLocation()
   const { mutateAsync: deactivateLocation } = useDeactivateLocation()
   const { mutateAsync: deleteLocation } = useDeleteLocation()
+  const pdf = usePdfDownload()
 
   const nameById = new Map(locations.map(location => [location.id, location.name]))
 
@@ -110,11 +112,20 @@ export const LocationList: FC = () => {
       })}
       // System rows (location_type > 0) are locked backend-side — every write to
       // them answers 409, so they get no actions rather than a button that fails.
-      rowActions={(record, defaults) =>
-        record.isSystem
-          ? []
+      rowActions={(record, defaults) => {
+        // The bin label is printable for a system row too — it only names the
+        // shelf, so there is nothing to write back.
+        const printTag = pdf.item({
+          path: `/api/v1/tags/locations/${record.id}/pdf`,
+          fileName: `location-${record.code}`,
+          label: 'Print Tag',
+          key: record.id,
+        })
+        return record.isSystem
+          ? [printTag]
           : [
               ...defaults,
+              printTag,
               {
                 key: 'deactivate',
                 label: 'Deactivate',
@@ -123,7 +134,7 @@ export const LocationList: FC = () => {
                 onClick: () => confirmDeactivate(record),
               },
             ]
-      }
+      }}
       onSubmit={async (values, editing) => {
         const parentLocationId = values.parentLocationId as string | undefined
         const payload = {

@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { DateRangeParams } from '@/api/dateRange'
 import {
   closeChallan,
   createChallan,
@@ -6,6 +7,7 @@ import {
   listChallans,
   listChallansForJobCard,
   unmarkChallanReceived,
+  getChallanCounts,
 } from '@/api/jobCardChallans'
 import type {
   ApiJobCardChallan,
@@ -13,6 +15,8 @@ import type {
   CreateChallanPayload,
 } from '@/types/api/production'
 import type { Challan, ChallanItem, ChallanStatus } from '@/types/production'
+
+export const CHALLAN_STATUS_CODE = { open: 0, received: 1, closed: 2 } as const
 
 const STATUS_BY_CODE: Record<number, ChallanStatus> = {
   0: 'open',
@@ -26,11 +30,14 @@ function toChallanItem(api: ApiJobCardChallanItem): ChallanItem {
     challanId: String(api.challan_id),
     challanRequestId: String(api.challan_request_id),
     jobCardId: String(api.job_card_id),
+    jobCardNumber: api.job_card_number ?? undefined,
+    itemName: api.item_name ?? undefined,
     isRework: api.is_rework ?? false,
     processId: String(api.process_id),
     processName: api.process_name ?? '',
     dispatchedQty: Number(api.dispatched_qty),
     receivedQty: Number(api.received_qty),
+    rejectedQty: Number(api.rejected_qty ?? 0),
     outstandingQty: Number(api.outstanding_qty),
     rate: api.rate != null ? Number(api.rate) : undefined,
     amount: api.amount != null ? Number(api.amount) : undefined,
@@ -58,14 +65,25 @@ export function useChallansForJobCard(jobCardId: string | undefined) {
   return { ...query, data: query.data ?? [], isLoading: query.isLoading }
 }
 
-// The Outsource list filters and counts by status across the whole set, so it
-// takes one wide page rather than server-side paging. ERP-BE returns each
-// challan once, however many job cards its items span.
-export function useAllChallans() {
+/** The newest `limit` challans, optionally of one status, filtered on ERP-BE.
+ *  The Outsource list widens `limit` with "Load older challans" rather than
+ *  cutting off silently. ERP-BE returns each challan once, however many job
+ *  cards its items span. */
+export function useChallanList(
+  status: number | undefined,
+  limit: number,
+  dates: DateRangeParams = {},
+  /** Challan no., vendor, job card no. or process — matched on ERP-BE. */
+  search?: string,
+) {
   const queryClient = useQueryClient()
   const query = useQuery({
-    queryKey: ['production', 'challans', 'all'],
-    queryFn: async () => (await listChallans()).data.map(toChallan),
+    queryKey: ['production', 'challans', 'list', status ?? 'all', limit, dates, search ?? ''],
+    queryFn: () => listChallans({ perPage: limit, status, search, ...dates }),
+    placeholderData: keepPreviousData,
+    // Shared screen: pick up other users' changes every minute while the tab is
+    // visible (react-query pauses the interval for hidden tabs).
+    refetchInterval: 60_000,
   })
 
   const refetch = async () => {
@@ -73,10 +91,28 @@ export function useAllChallans() {
   }
 
   return {
-    data: query.data ?? [],
+    data: (query.data?.data ?? []).map(toChallan),
+    total: query.data?.meta.total ?? 0,
     isLoading: query.isLoading,
     isFetching: query.isFetching,
     refetch,
+  }
+}
+
+/** Challan totals per status for the summary tiles, counted on ERP-BE across
+ *  every challan in the date window (not just the rows loaded on screen). */
+export function useChallanCounts(dates: DateRangeParams = {}) {
+  const query = useQuery({
+    queryKey: ['production', 'challans', 'counts', dates],
+    queryFn: async () => (await getChallanCounts(dates)).data,
+    refetchInterval: 60_000,
+  })
+  const counts = query.data
+  return {
+    total: counts?.all ?? 0,
+    open: counts?.open ?? 0,
+    received: counts?.received ?? 0,
+    closed: counts?.closed ?? 0,
   }
 }
 

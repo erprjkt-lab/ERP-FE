@@ -11,12 +11,17 @@ import type {
   UpdateItemCategoryPayload,
 } from '@/types/api/masters'
 import type { ItemCategory } from '@/types/masters'
+import type { LookupOptions } from '@/hooks/usePagedLookup'
 
 /** No-arg calls keep the old single-fetch behaviour for dropdowns. */
-export function useItemCategories(page = 1, perPage = 200, enabled = true) {
+export function useItemCategories(
+  page = 1,
+  perPage = 200,
+  { search, enabled = true }: LookupOptions = {},
+) {
   const { data, isLoading } = useQuery({
-    queryKey: ['masters', 'itemCategories', page, perPage],
-    queryFn: () => listItemCategories(page, perPage),
+    queryKey: ['masters', 'itemCategories', page, perPage, search ?? ''],
+    queryFn: () => listItemCategories(page, perPage, search),
     placeholderData: keepPreviousData,
     enabled,
   })

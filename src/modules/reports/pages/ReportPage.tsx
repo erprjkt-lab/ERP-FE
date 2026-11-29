@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Alert, App, Button, Card, Skeleton, Space } from 'antd'
 import { useState } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
-import { getErrorMessage } from '@/api/client'
+import { downloadFile, getErrorMessage } from '@/api/client'
 import { DataTable } from '@/components/ui/DataTable'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { ReportFilterBar } from '@/modules/reports/components/ReportFilterBar'
@@ -121,13 +121,17 @@ export default function ReportPage() {
 
   const handleExport = async () => {
     setExporting(true)
+    const filename = `${report.slug}-${new Date().toISOString().slice(0, 10)}.csv`
     try {
+      if (report.exportPath) {
+        await downloadFile(report.exportPath, filename, { ...filters })
+        return
+      }
       const rows = await fetchAllReportRows<ReportRowRecord>(report.slug, filters)
       if (rows.length === 0) {
         message.info('Nothing to export for these filters.')
         return
       }
-      const filename = `${report.slug}-${new Date().toISOString().slice(0, 10)}.csv`
       downloadCsv(filename, toCsv(rows, csvColumns(report)))
     } catch (error) {
       message.error(getErrorMessage(error, 'Export failed.'))

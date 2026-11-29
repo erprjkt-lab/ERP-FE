@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { createShift, deleteShift, listShifts, updateShift } from '@/api/shifts'
 import type { ApiShift, CreateShiftPayload, UpdateShiftPayload } from '@/types/api/hr'
 import type { Shift } from '@/types/hr'
+import type { LookupOptions } from '@/hooks/usePagedLookup'
 
 function toShift(api: ApiShift): Shift {
   return {
@@ -16,11 +17,12 @@ function toShift(api: ApiShift): Shift {
   }
 }
 
-export function useShifts(page = 1, perPage = 100) {
+export function useShifts(page = 1, perPage = 100, { search, enabled = true }: LookupOptions = {}) {
   const query = useQuery({
-    queryKey: ['shifts', page, perPage],
-    queryFn: () => listShifts(page, perPage),
+    queryKey: ['shifts', page, perPage, search ?? ''],
+    queryFn: () => listShifts(page, perPage, search),
     placeholderData: keepPreviousData,
+    enabled,
   })
   return {
     ...query,

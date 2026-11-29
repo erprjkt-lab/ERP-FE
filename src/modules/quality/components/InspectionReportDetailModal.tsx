@@ -1,12 +1,11 @@
-import { CheckOutlined, DownloadOutlined, PlusOutlined } from '@ant-design/icons'
+import { CheckOutlined, PlusOutlined } from '@ant-design/icons'
 import { App, Button, Descriptions, Form, Space } from 'antd'
 import type { FC } from 'react'
-import { useState } from 'react'
 import { useModulePermission } from '@/store/permissionStore'
 import { getErrorMessage } from '@/api/client'
-import { downloadInspectionReportPdf } from '@/api/inspectionReports'
 import { DataTable } from '@/components/ui/DataTable'
 import { Modal } from '@/components/ui/Modal'
+import { PrintButton } from '@/components/ui/PrintButton'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { useInspectionParameters } from '@/modules/production/hooks/useInspectionParameters'
 import type { InspectionReading } from '@/types/quality'
@@ -41,7 +40,6 @@ export const InspectionReportDetailModal: FC<InspectionReportDetailModalProps> =
 }) => {
   const { message } = App.useApp()
   const [form] = Form.useForm<AddReadingsValues>()
-  const [downloading, setDownloading] = useState(false)
   const { data: report, isLoading } = useInspectionReport(reportId)
   const { data: itemParameters } = useInspectionParameters(itemId)
   // IPR, FIR and IIR are three separate rbac modules; the report says which one
@@ -87,18 +85,6 @@ export const InspectionReportDetailModal: FC<InspectionReportDetailModalProps> =
       message.success('Report approved')
     } catch (error) {
       message.error(getErrorMessage(error))
-    }
-  }
-
-  const handleDownload = async () => {
-    if (!report) return
-    setDownloading(true)
-    try {
-      await downloadInspectionReportPdf(Number(reportId), report.reportNumber)
-    } catch (error) {
-      message.error(getErrorMessage(error))
-    } finally {
-      setDownloading(false)
     }
   }
 
@@ -214,9 +200,21 @@ export const InspectionReportDetailModal: FC<InspectionReportDetailModalProps> =
                 Approve
               </Button>
             )}
-            <Button icon={<DownloadOutlined />} loading={downloading} onClick={handleDownload}>
-              Download PDF
-            </Button>
+            {report && (
+              <>
+                <PrintButton
+                  path={`/api/v1/inspection-reports/${report.id}/pdf`}
+                  fileName={report.reportNumber}
+                />
+                {/* The 90x56mm result tag that travels with the inspected lot,
+                    as opposed to the full report above. */}
+                <PrintButton
+                  label="Print Tag"
+                  path={`/api/v1/tags/inspection-reports/${report.id}/pdf`}
+                  fileName={`${report.reportNumber}-tag`}
+                />
+              </>
+            )}
           </Space>
         </>
       )}

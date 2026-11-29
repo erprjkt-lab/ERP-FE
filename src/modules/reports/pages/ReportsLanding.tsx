@@ -6,7 +6,7 @@ import {
   ShopOutlined,
   ShoppingCartOutlined,
 } from '@ant-design/icons'
-import { Empty } from 'antd'
+import { Empty, Skeleton } from 'antd'
 import { useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -25,11 +25,17 @@ const CATEGORY_ICONS: Record<ReportCategory, ReactNode> = {
 
 export default function ReportsLanding() {
   const navigate = useNavigate()
-  const hasPermission = usePermissionStore(state => state.hasPermission)
+  const modulePermissions = usePermissionStore(state => state.modulePermissions)
+  const isLoaded = usePermissionStore(state => state.isLoaded)
 
-  // Only reports this employee was granted — the same per-report permissions the
-  // endpoints enforce, so a visible card never leads to a 403.
-  const allowed = useMemo(() => REPORTS.filter(r => hasPermission(r.permission)), [hasPermission])
+  // Only reports this employee may open — read on the report area's module, the
+  // permission its endpoints enforce, so a visible card never leads to a 403.
+  // Taken from the sidebar menu, which ERP-BE re-sends on every load, rather than
+  // the permission list captured at login, which goes stale when grants change.
+  const allowed = useMemo(
+    () => REPORTS.filter(r => modulePermissions[r.module]?.can.read),
+    [modulePermissions],
+  )
 
   const categories = useMemo(
     () => REPORT_CATEGORIES.filter(c => allowed.some(r => r.category === c.key)),
@@ -43,7 +49,13 @@ export default function ReportsLanding() {
     return (
       <>
         <PageHeader title="Reports" subtitle="Exportable, drill-down operational reports" />
-        <Empty description="You don't have access to any reports yet. Ask an administrator to grant them." />
+        {/* Right after login the sidebar menu hasn't landed yet — wait for it
+            rather than flash "no access" at someone who has it. */}
+        {isLoaded ? (
+          <Empty description="You don't have access to any reports yet. Ask an administrator to grant them." />
+        ) : (
+          <Skeleton active />
+        )}
       </>
     )
   }

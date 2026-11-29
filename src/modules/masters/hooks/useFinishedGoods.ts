@@ -28,12 +28,13 @@ function toFinishedGood(
     code: api.item_code,
     name: api.item_name,
     categoryId,
-    category: categoryId ? (categoriesById.get(categoryId)?.name ?? '') : '',
+    category: api.category_name ?? (categoryId ? (categoriesById.get(categoryId)?.name ?? '') : ''),
     brand: api.brand ?? undefined,
     uomId,
-    uom: uomId ? (uomsById.get(uomId)?.name ?? '') : '',
+    uom: api.uom_name ?? (uomId ? (uomsById.get(uomId)?.name ?? '') : ''),
     alternateUomId,
-    alternateUom: alternateUomId ? uomsById.get(alternateUomId)?.name : undefined,
+    alternateUom:
+      api.alternate_uom_name ?? (alternateUomId ? uomsById.get(alternateUomId)?.name : undefined),
     hsnCode: api.hsn_code ?? undefined,
     gstPercent: api.gst_percent ?? undefined,
     description: api.description ?? undefined,
@@ -46,9 +47,9 @@ function toFinishedGood(
     drawingRevision: api.drawing_revision ?? undefined,
     drawingFileName: api.drawing_file ?? undefined,
     materialGradeId,
-    materialGrade: materialGradeId
-      ? materialGradesById.get(materialGradeId)?.material_grade
-      : undefined,
+    materialGrade:
+      api.material_grade_name ??
+      (materialGradeId ? materialGradesById.get(materialGradeId)?.material_grade : undefined),
     weight: api.weight ?? undefined,
     price: api.price ?? undefined,
     batchTracking: api.batch_tracking,
@@ -85,9 +86,9 @@ function toPayload(input: Partial<FinishedGoodInput>) {
 }
 
 function useLookupMaps(enabled: boolean) {
-  const { data: categories } = useItemCategories(1, 200, enabled)
-  const { data: uoms } = useUoms(1, 200, enabled)
-  const { data: materialGrades } = useMaterialGrades(1, 200, enabled)
+  const { data: categories } = useItemCategories(1, 200, { enabled })
+  const { data: uoms } = useUoms(1, 200, { enabled })
+  const { data: materialGrades } = useMaterialGrades(1, 200, { enabled })
   return {
     categoriesById: new Map(categories.map(c => [String(c.id), c])),
     uomsById: new Map(uoms.map(u => [String(u.id), u])),
@@ -95,16 +96,27 @@ function useLookupMaps(enabled: boolean) {
   }
 }
 
-/** `withNames` resolves category/uom/material-grade ids to names, which costs a
- *  fetch of each of those masters. A picker that shows only code and name
- *  passes false and skips all of them. */
-export function useFinishedGoods(page = 1, perPage = 100, withNames = true) {
-  const { categoriesById, uomsById, materialGradesById } = useLookupMaps(withNames)
+/** `withNames` false never fetches the category/uom/grade masters, even from a
+ *  server too old to send those names inline — for a picker that shows only
+ *  code and name. */
+export function useFinishedGoods(
+  page = 1,
+  perPage = 100,
+  withNames = true,
+  enabled = true,
+  search?: string,
+) {
   const query = useQuery({
-    queryKey: ['finishedGoods', page, perPage],
-    queryFn: () => finishedGoodsApi.list(page, perPage),
+    queryKey: ['finishedGoods', page, perPage, search ?? ''],
+    queryFn: () => finishedGoodsApi.list(page, perPage, search),
     placeholderData: keepPreviousData,
+    enabled,
   })
+  // ERP-BE sends category/uom/grade names with each item; the three masters are
+  // fetched only to fill them in from a server too old to send them.
+  const { categoriesById, uomsById, materialGradesById } = useLookupMaps(
+    withNames && !!query.data?.data.some(api => api.uom_name === undefined),
+  )
 
   const data = query.data?.data.map(api =>
     toFinishedGood(api, categoriesById, uomsById, materialGradesById),
@@ -114,12 +126,14 @@ export function useFinishedGoods(page = 1, perPage = 100, withNames = true) {
 }
 
 export function useFinishedGood(id: string | undefined) {
-  const { categoriesById, uomsById, materialGradesById } = useLookupMaps(true)
   const query = useQuery({
     queryKey: ['finishedGoods', id],
     queryFn: () => finishedGoodsApi.get(Number(id)),
     enabled: !!id,
   })
+  const { categoriesById, uomsById, materialGradesById } = useLookupMaps(
+    !!query.data && query.data.data.uom_name === undefined,
+  )
 
   const data =
     query.data && id
@@ -135,7 +149,10 @@ export function useCreateFinishedGood() {
     mutationFn: async (input: FinishedGoodInput) => {
       return await finishedGoodsApi.create(toPayload(input))
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['finishedGoods'] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['finishedGoods'] })
+      queryClient.invalidateQueries({ queryKey: ['procurementItems'] })
+    },
   })
 }
 
@@ -148,6 +165,7 @@ export function useUpdateFinishedGood() {
     onSuccess: (_result, variables) => {
       queryClient.invalidateQueries({ queryKey: ['finishedGoods'] })
       queryClient.invalidateQueries({ queryKey: ['finishedGoods', variables.id] })
+      queryClient.invalidateQueries({ queryKey: ['procurementItems'] })
     },
   })
 }
@@ -156,6 +174,9 @@ export function useDeleteFinishedGood() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => finishedGoodsApi.remove(Number(id)),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['finishedGoods'] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['finishedGoods'] })
+      queryClient.invalidateQueries({ queryKey: ['procurementItems'] })
+    },
   })
 }

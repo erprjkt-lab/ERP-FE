@@ -26,21 +26,22 @@ function toRawMaterial(
     code: api.item_code,
     name: api.item_name,
     categoryId,
-    category: categoryId ? (categoriesById.get(categoryId)?.name ?? '') : '',
+    category: api.category_name ?? (categoryId ? (categoriesById.get(categoryId)?.name ?? '') : ''),
     brand: api.brand ?? undefined,
     uomId,
-    uom: uomId ? (uomsById.get(uomId)?.name ?? '') : '',
+    uom: api.uom_name ?? (uomId ? (uomsById.get(uomId)?.name ?? '') : ''),
     alternateUomId,
-    alternateUom: alternateUomId ? uomsById.get(alternateUomId)?.name : undefined,
+    alternateUom:
+      api.alternate_uom_name ?? (alternateUomId ? uomsById.get(alternateUomId)?.name : undefined),
     hsnCode: api.hsn_code ?? undefined,
     gstPercent: api.gst_percent ?? undefined,
     description: api.description ?? undefined,
     status: api.status === 0 ? 'inactive' : 'active',
     imageUrl: api.image ?? undefined,
     materialGradeId,
-    materialGrade: materialGradeId
-      ? materialGradesById.get(materialGradeId)?.material_grade
-      : undefined,
+    materialGrade:
+      api.material_grade_name ??
+      (materialGradeId ? materialGradesById.get(materialGradeId)?.material_grade : undefined),
     materialType: api.material_type ?? undefined,
     shape: api.shape ?? undefined,
     diameter: api.diameter ?? undefined,
@@ -86,9 +87,9 @@ function toPayload(input: Partial<RawMaterialInput>) {
 }
 
 function useLookupMaps(enabled: boolean) {
-  const { data: categories } = useItemCategories(1, 200, enabled)
-  const { data: uoms } = useUoms(1, 200, enabled)
-  const { data: materialGrades } = useMaterialGrades(1, 200, enabled)
+  const { data: categories } = useItemCategories(1, 200, { enabled })
+  const { data: uoms } = useUoms(1, 200, { enabled })
+  const { data: materialGrades } = useMaterialGrades(1, 200, { enabled })
   return {
     categoriesById: new Map(categories.map(c => [String(c.id), c])),
     uomsById: new Map(uoms.map(u => [String(u.id), u])),
@@ -96,16 +97,27 @@ function useLookupMaps(enabled: boolean) {
   }
 }
 
-/** `withNames` resolves category/uom/material-grade ids to names, which costs a
- *  fetch of each of those masters. A picker that shows only code and name
- *  passes false and skips all of them. */
-export function useRawMaterials(page = 1, perPage = 100, withNames = true) {
-  const { categoriesById, uomsById, materialGradesById } = useLookupMaps(withNames)
+/** `withNames` false never fetches the category/uom/grade masters, even from a
+ *  server too old to send those names inline — for a picker that shows only
+ *  code and name. */
+export function useRawMaterials(
+  page = 1,
+  perPage = 100,
+  withNames = true,
+  enabled = true,
+  search?: string,
+) {
   const query = useQuery({
-    queryKey: ['rawMaterials', page, perPage],
-    queryFn: () => rawMaterialsApi.list(page, perPage),
+    queryKey: ['rawMaterials', page, perPage, search ?? ''],
+    queryFn: () => rawMaterialsApi.list(page, perPage, search),
     placeholderData: keepPreviousData,
+    enabled,
   })
+  // ERP-BE sends category/uom/grade names with each item; the three masters are
+  // fetched only to fill them in from a server too old to send them.
+  const { categoriesById, uomsById, materialGradesById } = useLookupMaps(
+    withNames && !!query.data?.data.some(api => api.uom_name === undefined),
+  )
 
   const data = query.data?.data.map(api =>
     toRawMaterial(api, categoriesById, uomsById, materialGradesById),
@@ -115,12 +127,14 @@ export function useRawMaterials(page = 1, perPage = 100, withNames = true) {
 }
 
 export function useRawMaterial(id: string | undefined) {
-  const { categoriesById, uomsById, materialGradesById } = useLookupMaps(true)
   const query = useQuery({
     queryKey: ['rawMaterials', id],
     queryFn: () => rawMaterialsApi.get(Number(id)),
     enabled: !!id,
   })
+  const { categoriesById, uomsById, materialGradesById } = useLookupMaps(
+    !!query.data && query.data.data.uom_name === undefined,
+  )
 
   const data =
     query.data && id
@@ -136,7 +150,10 @@ export function useCreateRawMaterial() {
     mutationFn: async (input: RawMaterialInput) => {
       return await rawMaterialsApi.create(toPayload(input))
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['rawMaterials'] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['rawMaterials'] })
+      queryClient.invalidateQueries({ queryKey: ['procurementItems'] })
+    },
   })
 }
 
@@ -149,6 +166,7 @@ export function useUpdateRawMaterial() {
     onSuccess: (_result, variables) => {
       queryClient.invalidateQueries({ queryKey: ['rawMaterials'] })
       queryClient.invalidateQueries({ queryKey: ['rawMaterials', variables.id] })
+      queryClient.invalidateQueries({ queryKey: ['procurementItems'] })
     },
   })
 }
@@ -157,6 +175,9 @@ export function useDeleteRawMaterial() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => rawMaterialsApi.remove(Number(id)),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['rawMaterials'] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['rawMaterials'] })
+      queryClient.invalidateQueries({ queryKey: ['procurementItems'] })
+    },
   })
 }

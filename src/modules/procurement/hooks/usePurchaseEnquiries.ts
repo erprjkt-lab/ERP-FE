@@ -110,6 +110,7 @@ function toPurchaseEnquiry(api: ApiPurchaseEnquiry): PurchaseEnquiry {
   return {
     id: String(api.id),
     enquiryNumber: api.enquiry_number,
+    purchaseOrderId: api.purchase_order_id ? String(api.purchase_order_id) : undefined,
     enquiryDate: api.enquiry_date,
     enquiryDueDate: api.enquiry_due_date,
     priority: api.priority as Priority,
@@ -366,6 +367,7 @@ function toPurchaseEnquiryItemRow(api: ApiPurchaseEnquiryItemRow): PurchaseEnqui
     requiredQty: Number(api.required_qty),
     uomName: api.uom_name ?? undefined,
     requiredDate: api.required_date ?? undefined,
+    purchaseOrderId: api.purchase_order_id ? String(api.purchase_order_id) : undefined,
   }
 }
 

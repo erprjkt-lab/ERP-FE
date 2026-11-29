@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   approveStockAdjustment,
   createStockAdjustment,
@@ -71,7 +71,7 @@ function toStockAdjustment(api: ApiStockAdjustment): StockAdjustment {
       (api.approved_by != null ? String(api.approved_by) : null),
     approvedAt: api.approved_at,
     createdAt: api.created_at ?? '',
-    updatedAt: api.created_at ?? '',
+    updatedAt: api.updated_at ?? api.created_at ?? '',
   }
 }
 
@@ -112,9 +112,14 @@ function toUpdatePayload(
 export function useStockAdjustments(params: StockAdjustmentListParams = {}) {
   const query = useQuery({
     queryKey: ['stock-adjustments', params],
-    queryFn: async () => (await listStockAdjustments(params)).data,
+    queryFn: () => listStockAdjustments(params),
+    placeholderData: keepPreviousData,
   })
-  return { data: (query.data ?? []).map(toStockAdjustment), isLoading: query.isLoading }
+  return {
+    data: (query.data?.data ?? []).map(toStockAdjustment),
+    meta: query.data?.meta,
+    isLoading: query.isLoading,
+  }
 }
 
 export function useStockAdjustment(id: string | undefined) {
@@ -143,8 +148,20 @@ export function useCreateStockAdjustment() {
 export function useUpdateStockAdjustment() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ id, payload }: { id: string; payload: Partial<StockAdjustmentInput> }) => {
-      const result = await updateStockAdjustment(Number(id), toUpdatePayload(payload))
+    mutationFn: async ({
+      id,
+      payload,
+      updatedAt,
+    }: {
+      id: string
+      payload: Partial<StockAdjustmentInput>
+      /** The record's `updatedAt` as the form loaded it; ERP-BE answers 409 if it changed since. */
+      updatedAt?: string
+    }) => {
+      const result = await updateStockAdjustment(Number(id), {
+        ...toUpdatePayload(payload),
+        updated_at: updatedAt || undefined,
+      })
       return toStockAdjustment(result.data)
     },
     onSuccess: (_result, variables) => invalidateOne(queryClient, variables.id),

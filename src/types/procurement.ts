@@ -88,6 +88,7 @@ export interface PurchaseEnquirySupplier {
 
 export interface PurchaseEnquiry extends BaseEntity {
   enquiryNumber: string
+  purchaseOrderId?: string
   enquiryDate: string
   enquiryDueDate?: string | null
   priority: Priority
@@ -135,7 +136,15 @@ export interface SupplierQuotation extends BaseEntity {
   createdBy: string
 }
 
-export interface PurchaseOrderItem {
+/** An item's batch/heat/serial flags, carried on a document line so a GRN can
+ *  require the right fields without looking the item up. */
+export interface ItemTracking {
+  batchTracking?: boolean
+  heatTracking?: boolean
+  serialTracking?: boolean
+}
+
+export interface PurchaseOrderItem extends ItemTracking {
   id: ID
   supplierQuotationItemId?: ID | null
   purchaseEnquiryItemId?: ID | null
@@ -251,9 +260,10 @@ export interface GrnItemRow {
   rejectedQty: number | null
   lineStatus: GrnLineStatus
   hasInspectionReport: boolean
+  hasApprovedInspectionReport: boolean
 }
 
-export interface PurchaseOrderItemRow {
+export interface PurchaseOrderItemRow extends ItemTracking {
   id: ID
   purchaseOrderId: ID
   poNumber: string
@@ -288,4 +298,5 @@ export interface PurchaseEnquiryItemRow {
   requiredQty: number
   uomName?: string
   requiredDate?: string
+  purchaseOrderId?: ID
 }

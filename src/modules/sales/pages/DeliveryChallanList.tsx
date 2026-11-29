@@ -1,4 +1,4 @@
-import { DownloadOutlined, EyeOutlined, PlusOutlined, StopOutlined } from '@ant-design/icons'
+import { EyeOutlined, PlusOutlined, StopOutlined } from '@ant-design/icons'
 import { App, Button, Card, Col, Row, Select } from 'antd'
 import type { TableColumnsType } from 'antd'
 import type { FC } from 'react'
@@ -6,10 +6,12 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { usePagePermission } from '@/hooks/usePagePermission'
 import { getErrorMessage } from '@/api/client'
-import { downloadDeliveryChallanPdf } from '@/api/deliveryChallans'
+import { DateRangeFilter } from '@/components/ui/DateRangeFilter'
+import type { DateRangeParams } from '@/api/dateRange'
 import { DataTable } from '@/components/ui/DataTable'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { StatusBadge } from '@/components/ui/StatusBadge'
+import { usePdfDownload, type PdfDownload } from '@/hooks/usePdfDownload'
 import type { TableActionItem } from '@/components/ui'
 import type { DeliveryChallanItemRow, DeliveryChallanStatus } from '@/types/sales'
 import { DeliveryChallanFormDrawer } from '../components/DeliveryChallanFormDrawer'
@@ -25,9 +27,8 @@ const STATUS_OPTIONS = Object.entries(CHALLAN_STATUS_LABELS).map(([value, label]
 
 interface RowActions {
   onView: (record: DeliveryChallanItemRow) => void
-  onDownload: (record: DeliveryChallanItemRow) => void
   onCancel: (record: DeliveryChallanItemRow) => void
-  downloadingId: string | undefined
+  pdf: PdfDownload
   cancellingId: string | undefined
   can: { modify: boolean }
 }
@@ -83,14 +84,11 @@ const getChallanActions = (record: DeliveryChallanItemRow, a: RowActions): Table
     variant: 'default',
     onClick: () => a.onView(record),
   },
-  {
-    key: 'download',
-    label: 'Download PDF',
-    icon: <DownloadOutlined />,
-    variant: 'primary',
-    loading: a.downloadingId === record.deliveryChallanId,
-    onClick: () => a.onDownload(record),
-  },
+  a.pdf.item({
+    path: `/api/v1/delivery-challans/${record.deliveryChallanId}/pdf`,
+    fileName: record.challanNumber,
+    key: record.deliveryChallanId,
+  }),
   {
     key: 'cancel',
     label: 'Cancel Challan',
@@ -113,31 +111,22 @@ export const DeliveryChallanList: FC = () => {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
   const [drawerOpen, setDrawerOpen] = useState(false)
-  const [downloadingId, setDownloadingId] = useState<string>()
+  const pdf = usePdfDownload()
   const [cancellingId, setCancellingId] = useState<string>()
 
+  // Date window, filtered on ERP-BE across every page.
+  const [dates, setDates] = useState<DateRangeParams>({})
   const {
     data: challanItems,
     meta,
     isLoading,
     isFetching,
-  } = useDeliveryChallanItems({ page, perPage: pageSize, status })
+  } = useDeliveryChallanItems({ page, perPage: pageSize, status, ...dates })
   const { mutateAsync: runCancel } = useCancelDeliveryChallan()
 
   const handleStatusChange = (value: string | null) => {
     setStatus('challan', value ?? null)
     setPage(1)
-  }
-
-  const handleDownload = async (record: DeliveryChallanItemRow) => {
-    setDownloadingId(record.deliveryChallanId)
-    try {
-      await downloadDeliveryChallanPdf(Number(record.deliveryChallanId), record.challanNumber)
-    } catch (error) {
-      message.error(getErrorMessage(error))
-    } finally {
-      setDownloadingId(undefined)
-    }
   }
 
   const handleCancel = (record: DeliveryChallanItemRow) => {
@@ -166,9 +155,8 @@ export const DeliveryChallanList: FC = () => {
   const rowActions: RowActions = {
     can: { modify: canModify },
     onView: record => navigate(`/sales/delivery-challans/${record.deliveryChallanId}`),
-    onDownload: handleDownload,
     onCancel: handleCancel,
-    downloadingId,
+    pdf,
     cancellingId,
   }
 
@@ -187,6 +175,15 @@ export const DeliveryChallanList: FC = () => {
         }
       >
         <Row gutter={[12, 12]} align="middle">
+          <Col xs={24} sm={12} md={7}>
+            <DateRangeFilter
+              value={dates}
+              onChange={value => {
+                setDates(value)
+                setPage(1)
+              }}
+            />
+          </Col>
           <Col xs={24} sm={12} md={6}>
             <Select
               placeholder="Filter by status"

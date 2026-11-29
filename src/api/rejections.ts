@@ -39,14 +39,17 @@ export function approveRejectionReview(
 }
 
 export interface RejectionReasonFilters {
+  page?: number
   type?: number
   status?: number
+  search?: string
 }
 
 export function listRejectionReasons(
   filters: RejectionReasonFilters = {},
+  perPage = 100,
 ): Promise<PaginatedEnvelope<ApiRejectionReason>> {
-  return apiRequest('/api/v1/rejection-reasons', { query: { ...filters, per_page: 100 } })
+  return apiRequest('/api/v1/rejection-reasons', { query: { ...filters, per_page: perPage } })
 }
 
 export function createRejectionReason(

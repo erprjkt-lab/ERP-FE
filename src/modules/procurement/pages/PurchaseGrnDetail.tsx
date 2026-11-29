@@ -19,6 +19,7 @@ import { getErrorMessage } from '@/api/client'
 import { DataTable } from '@/components/ui/DataTable'
 import { SUMMARY_PROPS } from '@/components/erp/detailSummary'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { PrintButton } from '@/components/ui/PrintButton'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { IncomingInspectionDrawer } from '@/modules/quality/components/IncomingInspectionDrawer'
 import type { GrnItem } from '@/types/procurement'
@@ -174,6 +175,7 @@ export const PurchaseGrnDetail: FC = () => {
             <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/purchase/grn')}>
               Back
             </Button>
+            <PrintButton path={`/api/v1/grn/${grn.id}/pdf`} fileName={grn.grnNo} />
             {canModify && (
               <Button icon={<EditOutlined />} onClick={() => setEditOpen(true)}>
                 Edit
@@ -271,6 +273,14 @@ const GrnLineActions: FC<GrnLineActionsProps> = ({ record, onQc, onIir }) => {
 
   return (
     <Space size="small">
+      <Tooltip title="Print the batch tag for this received line">
+        <PrintButton
+          size="small"
+          label="Tag"
+          path={`/api/v1/tags/grn-items/${record.id}/pdf`}
+          fileName={`grn-batch-${record.id}`}
+        />
+      </Tooltip>
       {isRawMaterial && (
         <Tooltip title="Manage Incoming Inspection Reports for this line">
           <Button size="small" onClick={onIir}>

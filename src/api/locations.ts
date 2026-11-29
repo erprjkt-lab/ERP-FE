@@ -2,8 +2,14 @@ import { apiRequest } from '@/api/client'
 import type { ApiEnvelope, PaginatedEnvelope } from '@/types/api'
 import type { ApiLocation, CreateLocationPayload, UpdateLocationPayload } from '@/types/api/masters'
 
-export function listLocations(page = 1, perPage = 100): Promise<PaginatedEnvelope<ApiLocation>> {
-  return apiRequest('/api/v1/locations', { query: { page, per_page: perPage } })
+export function listLocations(
+  page = 1,
+  perPage = 100,
+  search?: string,
+): Promise<PaginatedEnvelope<ApiLocation>> {
+  return apiRequest('/api/v1/locations', {
+    query: { page, per_page: perPage, ...(search ? { search } : {}) },
+  })
 }
 
 export function getLocation(id: number): Promise<ApiEnvelope<ApiLocation>> {

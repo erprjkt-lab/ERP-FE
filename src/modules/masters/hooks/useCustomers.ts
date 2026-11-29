@@ -9,6 +9,7 @@ import {
 import type { ApiGstType, ApiParty, CreatePartyPayload, PartyPayload } from '@/types/api/masters'
 import type { Customer, GstType } from '@/types/masters'
 import type { CustomerInput } from '../store/mastersStore'
+import type { LookupOptions } from '@/hooks/usePagedLookup'
 
 const GST_TYPE_TO_API: Record<GstType, ApiGstType> = {
   regular: 'Regular',
@@ -99,12 +100,17 @@ function toCreatePayload(input: CustomerInput): CreatePartyPayload {
   return { ...buildPartyFields(input), party_name: input.name, mobile: input.mobile }
 }
 
-export function useCustomers(page = 1, perPage = 100) {
+export function useCustomers(
+  page = 1,
+  perPage = 100,
+  { search, enabled = true }: LookupOptions = {},
+) {
   const query = useQuery({
-    queryKey: ['customers', page, perPage],
-    queryFn: () => listCustomers(page, perPage),
+    queryKey: ['customers', page, perPage, search ?? ''],
+    queryFn: () => listCustomers(page, perPage, search),
     // Keeps the current page on screen while the next one loads.
     placeholderData: keepPreviousData,
+    enabled,
   })
 
   const data = query.data?.data.map(toCustomer)

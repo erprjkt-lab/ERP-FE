@@ -55,11 +55,10 @@ describe('DesignationList page', () => {
   })
 
   it('renders the resolved department name alongside the designation title', async () => {
-    useHRLocalStore.getState().setDesignationExtra('10', { departmentId: '1' })
     vi.mocked(listDesignations).mockResolvedValue({
       status: 'success',
       message: 'ok',
-      data: [apiDesignation],
+      data: [{ ...apiDesignation, department_id: 1, department_name: 'Engineering' }],
       meta: { current_page: 1, per_page: 100, total: 1, last_page: 1 },
     })
 
@@ -68,7 +67,7 @@ describe('DesignationList page', () => {
     expect(screen.getByText('Engineering')).toBeInTheDocument()
   })
 
-  it('creates a designation and stores its department link locally', async () => {
+  it('creates a designation with its department on ERP-BE', async () => {
     const user = userEvent.setup()
     vi.mocked(listDesignations).mockResolvedValue({
       status: 'success',
@@ -92,7 +91,8 @@ describe('DesignationList page', () => {
     await user.click(await screen.findByText('Engineering'))
     await user.click(buttonByText('Submit'))
 
-    await waitFor(() => expect(createDesignation).toHaveBeenCalledWith({ name: 'Senior Engineer' }))
-    expect(useHRLocalStore.getState().designationExtras['10']).toEqual({ departmentId: '1' })
+    await waitFor(() =>
+      expect(createDesignation).toHaveBeenCalledWith({ name: 'Senior Engineer', department_id: 1 }),
+    )
   })
 })

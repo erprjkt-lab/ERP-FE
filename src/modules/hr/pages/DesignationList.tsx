@@ -33,7 +33,7 @@ export const DesignationList: FC = () => {
       loading={isLoading}
       columns={[
         { title: 'Title', dataIndex: 'title', key: 'title' },
-        { title: 'Department', dataIndex: ['department', 'name'], key: 'department' },
+        { title: 'Department', dataIndex: 'departmentName', key: 'department' },
       ]}
       getInitialValues={record => ({ title: record.title, departmentId: record.departmentId })}
       renderFields={() => (

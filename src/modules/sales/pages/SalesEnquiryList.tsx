@@ -14,6 +14,8 @@ import { useNavigate } from 'react-router-dom'
 import { usePagePermission } from '@/hooks/usePagePermission'
 import { useModulePermission } from '@/store/permissionStore'
 import { getErrorMessage } from '@/api/client'
+import { DateRangeFilter } from '@/components/ui/DateRangeFilter'
+import type { DateRangeParams } from '@/api/dateRange'
 import { DataTable } from '@/components/ui/DataTable'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { StatusBadge } from '@/components/ui/StatusBadge'
@@ -162,12 +164,14 @@ export const SalesEnquiryList: FC = () => {
   const [drawerState, setDrawerState] = useState<{ mode: 'add' } | { mode: 'edit'; id: string }>()
   const [quoteEnquiryId, setQuoteEnquiryId] = useState<string>()
 
+  // Date window, filtered on ERP-BE across every page.
+  const [dates, setDates] = useState<DateRangeParams>({})
   const {
     data: enquiryItems,
     meta,
     isLoading,
     isFetching,
-  } = useSalesEnquiryItems({ page, perPage: pageSize, status })
+  } = useSalesEnquiryItems({ page, perPage: pageSize, status, ...dates })
   const { mutateAsync: closeEnquiry } = useCloseSalesEnquiry()
   const { mutateAsync: deleteEnquiry } = useDeleteSalesEnquiry()
 
@@ -262,6 +266,15 @@ export const SalesEnquiryList: FC = () => {
         }
       >
         <Row gutter={[12, 12]} align="middle">
+          <Col xs={24} sm={12} md={7}>
+            <DateRangeFilter
+              value={dates}
+              onChange={value => {
+                setDates(value)
+                setPage(1)
+              }}
+            />
+          </Col>
           <Col xs={24} sm={12} md={6}>
             <Select
               placeholder="Filter by status"

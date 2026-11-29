@@ -1,5 +1,4 @@
 import { apiRequest } from '@/api/client'
-import { useAuthStore } from '@/store/authStore'
 import type { ApiEnvelope } from '@/types/api'
 import type {
   AddInspectionReadingPayload,
@@ -57,25 +56,4 @@ export function addInspectionReading(
     method: 'POST',
     body: payload,
   })
-}
-
-// The PDF endpoint returns a binary file, not JSON, so it can't go through
-// apiRequest — fetch it directly with the auth header and hand the browser a
-// blob URL to open/download.
-export async function downloadInspectionReportPdf(id: number, fileName: string): Promise<void> {
-  const token = useAuthStore.getState().token
-  const base = import.meta.env.VITE_API_BASE_URL
-  const response = await fetch(`${base}/api/v1/inspection-reports/${id}/pdf`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-  })
-  if (!response.ok) throw new Error('Failed to download the inspection report PDF')
-  const blob = await response.blob()
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `${fileName}.pdf`
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  URL.revokeObjectURL(url)
 }

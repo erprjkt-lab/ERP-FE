@@ -28,6 +28,8 @@ import type { StockAdjustmentItemInput } from '../hooks/useStockAdjustments'
 import { useLocations } from '../hooks/useLocations'
 import { useStockBalance } from '../hooks/useStockBalance'
 import { getErrorMessage } from '@/api/client'
+import { usePagedLookup } from '@/hooks/usePagedLookup'
+import type { LookupSelectProps } from '@/hooks/usePagedLookup'
 
 interface ItemRowValues {
   itemId: string
@@ -43,8 +45,8 @@ export const StockAdjustmentForm: FC = () => {
   const { message } = App.useApp()
   const [form] = Form.useForm()
 
-  const { data: items } = useProcurementItems(false)
-  const { data: locations } = useLocations()
+  const { data: items, select: itemsSelect } = useProcurementItems(false)
+  const { data: locations, select: locationsSelect } = usePagedLookup(useLocations)
   const { mutateAsync: createAdjustment, isPending: creating } = useCreateStockAdjustment()
   const locationId = Form.useWatch('locationId', form) as string | undefined
 
@@ -138,6 +140,7 @@ export const StockAdjustmentForm: FC = () => {
                 >
                   <Select
                     placeholder="Select location"
+                    {...locationsSelect}
                     options={locationOptions}
                     showSearch
                     filterOption={(input, option) =>
@@ -186,6 +189,7 @@ export const StockAdjustmentForm: FC = () => {
                           key={field.key}
                           field={field}
                           items={items}
+                          itemsSelect={itemsSelect}
                           locationId={locationId}
                           onRemove={() => remove(field.name)}
                         />
@@ -214,11 +218,19 @@ export const StockAdjustmentForm: FC = () => {
 interface AdjustmentItemRowProps {
   field: FormListFieldData
   items: ProcurementItemOption[]
+  /** Search, "Load more" and pick memory for the item dropdown. */
+  itemsSelect?: LookupSelectProps
   locationId?: string
   onRemove: () => void
 }
 
-const AdjustmentItemRow: FC<AdjustmentItemRowProps> = ({ field, items, locationId, onRemove }) => {
+const AdjustmentItemRow: FC<AdjustmentItemRowProps> = ({
+  field,
+  items,
+  itemsSelect,
+  locationId,
+  onRemove,
+}) => {
   const selectedItemId = Form.useWatch(['items', field.name, 'itemId']) as string | undefined
   const selectedItem = items.find(i => i.id === selectedItemId)
 
@@ -244,6 +256,7 @@ const AdjustmentItemRow: FC<AdjustmentItemRowProps> = ({ field, items, locationI
       <Form.Item name={[field.name, 'itemId']} rules={[{ required: true, message: 'Required' }]}>
         <Select
           placeholder="Select item"
+          {...itemsSelect}
           options={items.map(i => ({ label: `${i.code} — ${i.name}`, value: i.id }))}
           showSearch
           filterOption={(input, option) =>
@@ -286,7 +299,9 @@ const AdjustmentItemRow: FC<AdjustmentItemRowProps> = ({ field, items, locationI
         rules={[{ required: true, message: 'Required' }]}
       >
         <InputNumber
-          placeholder={selectedItem ? `Physical qty (${selectedItem.uomName})` : 'Physical qty'}
+          placeholder={
+            selectedItem?.uomName ? `Physical qty (${selectedItem.uomName})` : 'Physical qty'
+          }
           min={0}
           style={{ width: '100%' }}
         />

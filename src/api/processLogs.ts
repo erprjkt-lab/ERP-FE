@@ -4,9 +4,12 @@ import type { ApiProcessLog, CreateProcessLogPayload } from '@/types/api/product
 
 export function listProcessLogs(
   jobCardId: number,
-  perPage = 100,
+  perPage = 200,
+  page = 1,
 ): Promise<PaginatedEnvelope<ApiProcessLog>> {
-  return apiRequest(`/api/v1/job-cards/${jobCardId}/process-logs`, { query: { per_page: perPage } })
+  return apiRequest(`/api/v1/job-cards/${jobCardId}/process-logs`, {
+    query: { per_page: perPage, page },
+  })
 }
 
 export function createProcessLog(

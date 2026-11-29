@@ -14,13 +14,14 @@ import {
   useItemBom,
   useUpdateItemBomLine,
 } from '../hooks/useItemBom'
+import { usePagedLookup } from '@/hooks/usePagedLookup'
 
 export const ItemBomForm: FC = () => {
   const { itemId } = useParams()
   const { data: finishedGood } = useFinishedGood(itemId)
   const { data: bomLines = [], isLoading } = useItemBom(itemId)
-  const { data: componentItems = [] } = useProcurementItems(false)
-  const { data: uoms = [] } = useUoms()
+  const { data: componentItems = [], select: itemsSelect } = useProcurementItems(false)
+  const { data: uoms, select: uomsSelect } = usePagedLookup(useUoms)
   const { mutateAsync: createLine } = useCreateItemBomLine(itemId)
   const { mutateAsync: updateLine } = useUpdateItemBomLine(itemId)
   const { mutateAsync: deleteLine } = useDeleteItemBomLine(itemId)
@@ -65,6 +66,7 @@ export const ItemBomForm: FC = () => {
             label="Component Item"
             name="componentItemId"
             fieldType="select"
+            {...itemsSelect}
             options={componentOptions}
             rules={[{ required: true, message: 'Component item is required' }]}
           />
@@ -72,6 +74,7 @@ export const ItemBomForm: FC = () => {
             label="UOM"
             name="uomId"
             fieldType="select"
+            {...uomsSelect}
             options={uomOptions}
             rules={[{ required: true, message: 'UOM is required' }]}
           />

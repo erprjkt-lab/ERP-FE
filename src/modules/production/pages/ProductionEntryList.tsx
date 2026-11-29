@@ -5,7 +5,6 @@ import type { FC } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { DataTable } from '@/components/ui/DataTable'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { useJobCards } from '../hooks/useJobCards'
 import { usePendingRejections } from '../hooks/useRejections'
 import type { RejectionJobCardGroup } from '../utils/rejectionGrouping'
 import { groupRejectionsByJobCard } from '../utils/rejectionGrouping'
@@ -13,10 +12,9 @@ import { groupRejectionsByJobCard } from '../utils/rejectionGrouping'
 export const ProductionEntryList: FC = () => {
   const navigate = useNavigate()
   const { data: rejections, isLoading } = usePendingRejections()
-  const { data: jobCards, isLoading: jobCardsLoading } = useJobCards()
 
   const rows = groupRejectionsByJobCard(rejections)
-  const jobCardById = new Map(jobCards.map(jc => [jc.id, jc]))
+  // Job card date, ordered qty, item and party all come with each rejection from ERP-BE.
   const openReview = (jobCardId: string) => navigate(`/production/entries/job-cards/${jobCardId}`)
 
   const columns: TableColumnsType<RejectionJobCardGroup> = [
@@ -25,17 +23,17 @@ export const ProductionEntryList: FC = () => {
       title: 'Job Card Date',
       key: 'jobCardDate',
       width: 130,
-      render: (_, r) => jobCardById.get(r.jobCardId)?.jobCardDate ?? '—',
+      render: (_, r) => r.jobCardDate ?? '—',
     },
     {
       title: 'Item',
       key: 'item',
-      render: (_, r) => jobCardById.get(r.jobCardId)?.itemName ?? '—',
+      render: (_, r) => r.itemName ?? '—',
     },
     {
       title: 'Party',
       key: 'party',
-      render: (_, r) => jobCardById.get(r.jobCardId)?.partyName ?? '—',
+      render: (_, r) => r.partyName ?? '—',
     },
     {
       title: 'Process',
@@ -47,7 +45,7 @@ export const ProductionEntryList: FC = () => {
       key: 'orderedQty',
       width: 120,
       align: 'right',
-      render: (_, r) => jobCardById.get(r.jobCardId)?.orderedQty ?? '—',
+      render: (_, r) => r.orderedQty ?? '—',
     },
     {
       title: 'Rejected Qty',
@@ -103,7 +101,7 @@ export const ProductionEntryList: FC = () => {
           columns={columns}
           dataSource={rows}
           rowKey="jobCardId"
-          loading={isLoading || jobCardsLoading}
+          loading={isLoading}
           totalLabel="job cards"
           fillHeight
           onRow={record => ({

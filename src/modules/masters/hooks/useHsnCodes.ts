@@ -21,11 +21,12 @@ function toHsnCode(api: ApiHsnCode): HsnCode {
 
 /** Defaults match the old single fetch, so the dropdowns that call this with no
  *  arguments are unaffected; the master page passes its own page/size. */
-export function useHsnCodes(page = 1, perPage = 200) {
+export function useHsnCodes(page = 1, perPage = 200, enabled = true) {
   const query = useQuery({
     queryKey: ['masters', 'hsnCodes', page, perPage],
     queryFn: () => listHsnCodes(page, perPage),
     placeholderData: keepPreviousData,
+    enabled,
   })
   return {
     ...query,

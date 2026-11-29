@@ -3,6 +3,7 @@ import { machinesApi } from '@/api/items'
 import type { ApiItemMaster } from '@/types/api/masters'
 import type { Machine } from '@/types/masters'
 import type { MachineInput } from '../store/mastersStore'
+import type { LookupOptions } from '@/hooks/usePagedLookup'
 
 function toMachine(api: ApiItemMaster): Machine {
   return {
@@ -44,15 +45,20 @@ function toPayload(input: Partial<MachineInput>) {
   }
 }
 
-export function useMachines() {
+export function useMachines(
+  page = 1,
+  perPage = 100,
+  { search, enabled = true }: LookupOptions = {},
+) {
   const query = useQuery({
-    queryKey: ['machines'],
-    queryFn: async () => (await machinesApi.list()).data,
+    queryKey: ['machines', page, perPage, search ?? ''],
+    queryFn: () => machinesApi.list(page, perPage, search),
+    enabled,
   })
 
-  const data = query.data?.map(toMachine)
+  const data = query.data?.data.map(toMachine)
 
-  return { ...query, data, isLoading: query.isLoading }
+  return { ...query, data, meta: query.data?.meta, isLoading: query.isLoading }
 }
 
 export function useCreateMachine() {

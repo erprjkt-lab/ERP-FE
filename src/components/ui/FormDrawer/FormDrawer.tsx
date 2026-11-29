@@ -1,5 +1,6 @@
-import { Skeleton, Space } from 'antd'
+import { App, Form, Skeleton, Space } from 'antd'
 import type { FC, MouseEventHandler, ReactNode } from 'react'
+import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Drawer } from '@/components/ui/Drawer'
 import type { DrawerProps } from '@/components/ui/Drawer'
@@ -46,6 +47,36 @@ export const FormDrawer: FC<FormDrawerProps> = ({
   children,
   ...props
 }) => {
+  const { modal } = App.useApp()
+  // Set by any edit the user makes in a form inside the drawer (pre-filling an
+  // edit form with setFieldsValue doesn't count), cleared whenever it reopens.
+  const [dirty, setDirty] = useState(false)
+  const [wasOpen, setWasOpen] = useState(props.open)
+  if (wasOpen !== props.open) {
+    setWasOpen(props.open)
+    if (props.open) setDirty(false)
+  }
+
+  // Closing a form that holds typed work asks first, so one stray click on the
+  // ✕, Cancel or Esc doesn't throw away a 20-line document.
+  const guard =
+    <E,>(close: ((event: E) => void) | undefined) =>
+    (event: E) => {
+      if (!dirty || submitting) return close?.(event)
+      modal.confirm({
+        title: 'Discard unsaved changes?',
+        content: 'What you typed in this form will be lost.',
+        okText: 'Discard',
+        okButtonProps: { danger: true },
+        cancelText: 'Keep editing',
+        onOk: () => {
+          setDirty(false)
+          close?.(event)
+        },
+      })
+    }
+  const handleClose = guard(onClose)
+
   return (
     <Drawer
       title={
@@ -58,7 +89,9 @@ export const FormDrawer: FC<FormDrawerProps> = ({
           title
         )
       }
-      onClose={onClose}
+      onClose={handleClose}
+      // A click outside the drawer must not close a form mid-entry.
+      maskClosable={false}
       footer={
         hideFooter ? null : (
           <div
@@ -72,14 +105,20 @@ export const FormDrawer: FC<FormDrawerProps> = ({
             }}
           >
             {extraFooter}
-            <Button onClick={onCancel ?? (onClose as MouseEventHandler<HTMLElement>)}>
-              {cancelText}
-            </Button>
+            <Button onClick={onCancel ? guard(onCancel) : handleClose}>{cancelText}</Button>
             <Button
               type="primary"
               loading={submitting}
               disabled={submitDisabled || loading}
-              onClick={onSubmit}
+              onClick={event => {
+                // Submit handlers await form.validateFields(), which rejects with
+                // antd's validation error when the form is invalid. The form is
+                // already showing those messages, so that rejection is expected
+                // and must not surface as an uncaught error; anything else still does.
+                void Promise.resolve(onSubmit?.(event)).catch((error: unknown) => {
+                  if (!(error && typeof error === 'object' && 'errorFields' in error)) throw error
+                })
+              }}
             >
               {submitText}
             </Button>
@@ -88,7 +127,11 @@ export const FormDrawer: FC<FormDrawerProps> = ({
       }
       {...props}
     >
-      {loading ? <Skeleton active paragraph={{ rows: 8 }} /> : children}
+      {loading ? (
+        <Skeleton active paragraph={{ rows: 8 }} />
+      ) : (
+        <Form.Provider onFormChange={() => setDirty(true)}>{children}</Form.Provider>
+      )}
     </Drawer>
   )
 }

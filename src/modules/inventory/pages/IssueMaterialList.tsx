@@ -7,7 +7,8 @@ import { DataTable } from '@/components/ui/DataTable'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { IssueMaterialDrawer } from '../components/IssueMaterialDrawer'
-import { useJobCards } from '@/modules/production/hooks/useJobCards'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
+import { JOB_CARD_STATUS_CODE, useJobCards } from '@/modules/production/hooks/useJobCards'
 import type { JobCard } from '@/types/production'
 import { formatDateTime } from '@/utils/date'
 
@@ -70,15 +71,15 @@ export const IssueMaterialList = ({ embedded = false }: IssueMaterialListProps) 
   const [search, setSearch] = useState('')
   const [activeJobCard, setActiveJobCard] = useState<JobCard>()
 
-  const { data: jobCards = [], isLoading } = useJobCards()
-
-  const openJobCards = jobCards.filter(jc => OPEN_STATUSES.includes(jc.status))
-
-  const filtered = openJobCards.filter(jc => {
-    if (!search) return true
-    const term = search.toLowerCase()
-    return jc.jobCardNumber.toLowerCase().includes(term) || jc.itemName.toLowerCase().includes(term)
-  })
+  // Status and search (job card no. / item name) run on ERP-BE. Its status
+  // filter takes a single value, so the open statuses are one server-filtered
+  // query each rather than the latest batch of every job card narrowed here —
+  // which silently missed older cards that were still open.
+  const term = useDebouncedValue(search.trim(), 300) || undefined
+  const drafts = useJobCards({ status: JOB_CARD_STATUS_CODE[OPEN_STATUSES[0]], search: term })
+  const running = useJobCards({ status: JOB_CARD_STATUS_CODE[OPEN_STATUSES[1]], search: term })
+  const isLoading = drafts.isLoading || running.isLoading
+  const filtered = [...running.data, ...drafts.data]
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
@@ -96,7 +97,7 @@ export const IssueMaterialList = ({ embedded = false }: IssueMaterialListProps) 
       ) : (
         <PageHeader
           title="Issue Material"
-          subtitle={`${filtered.length} of ${openJobCards.length} open job cards`}
+          subtitle={`${filtered.length} open job cards`}
           breadcrumbs={[{ label: 'Inventory' }, { label: 'Issue Material' }]}
         >
           <Row gutter={[12, 12]} align="middle">

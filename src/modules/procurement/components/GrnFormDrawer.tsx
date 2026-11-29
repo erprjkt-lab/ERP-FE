@@ -13,14 +13,16 @@ import type { LocationOption } from '@/modules/inventory/hooks/useLocations'
 import { useMaterialGradeList } from '@/modules/masters/hooks/useMaterialGrades'
 import { useSuppliers } from '@/modules/masters/hooks/useSuppliers'
 import type { MaterialGrade } from '@/types/masters'
-import type { GrnItem } from '@/types/procurement'
+import type { GrnItem, ItemTracking } from '@/types/procurement'
 import { GRN_STATUS_BADGE, GRN_STATUS_LABELS } from '../constants'
 import type { ProcurementItemOption } from '../hooks/useProcurementItems'
-import { useProcurementItems } from '../hooks/useProcurementItems'
+import { ITEM_LOOKUP_PAGE_SIZE, useProcurementItems } from '../hooks/useProcurementItems'
 import type { GrnItemInput } from '../hooks/usePurchaseGrns'
 import { useCreateGrn, useGrn, useUpdateGrn } from '../hooks/usePurchaseGrns'
 import { usePurchaseOrderItems } from '../hooks/usePurchaseOrders'
 import { deferMount } from '@/components/ui/deferMount'
+import { savedLabels, usePagedLookup } from '@/hooks/usePagedLookup'
+import type { LookupSelectProps } from '@/hooks/usePagedLookup'
 
 interface GrnRowValues {
   poItemId: string
@@ -37,7 +39,7 @@ interface GrnRowValues {
   remarks?: string
 }
 
-interface PoItemInfo {
+interface PoItemInfo extends ItemTracking {
   itemName?: string
   uomName?: string
   pendingQty: number
@@ -65,9 +67,10 @@ const GrnFormDrawerInner: FC<GrnFormDrawerProps> = ({ open, onClose, grnId }) =>
   const isEdit = !!grnId
 
   const { data: grn, isLoading: loadingRecord } = useGrn(grnId)
-  const { data: suppliers } = useSuppliers()
-  const { data: items } = useProcurementItems()
-  const { data: locations } = useLocations()
+  const { data: suppliers, select: suppliersSelect } = usePagedLookup(useSuppliers, {
+    saved: savedLabels([[grn?.supplierId, grn?.supplierName]]),
+  })
+  const { data: locations, select: locationsSelect } = usePagedLookup(useLocations)
   const { data: grades } = useMaterialGradeList()
   const { mutateAsync: createGrnMutation, isPending: creating } = useCreateGrn()
   const { mutateAsync: updateGrnMutation, isPending: updating } = useUpdateGrn()
@@ -85,6 +88,13 @@ const GrnFormDrawerInner: FC<GrnFormDrawerProps> = ({ open, onClose, grnId }) =>
     supplierId,
     perPage: 200,
   })
+  // PO lines carry their item's tracking flags; the item list is only fetched
+  // to fill them in from a server too old to send them.
+  const { data: items } = useProcurementItems(
+    false,
+    pendingPoItems.some(row => row.batchTracking === undefined),
+    ITEM_LOOKUP_PAGE_SIZE,
+  )
 
   const supplierOptions = (suppliers ?? []).map(s => ({ label: s.name, value: s.id }))
 
@@ -137,6 +147,7 @@ const GrnFormDrawerInner: FC<GrnFormDrawerProps> = ({ open, onClose, grnId }) =>
       if (isEdit && grn) {
         await updateGrnMutation({
           id: grn.id,
+          updatedAt: grn.updatedAt,
           payload: {
             supplierId: values.supplierId,
             supplierDocNo: values.supplierDocNo ?? null,
@@ -203,6 +214,7 @@ const GrnFormDrawerInner: FC<GrnFormDrawerProps> = ({ open, onClose, grnId }) =>
             >
               <Select
                 placeholder="Select supplier"
+                {...suppliersSelect}
                 options={supplierOptions}
                 showSearch
                 filterOption={(input, option) =>
@@ -311,6 +323,9 @@ const GrnFormDrawerInner: FC<GrnFormDrawerProps> = ({ open, onClose, grnId }) =>
                       [poItemId]: {
                         itemName: poItem.itemName,
                         uomName: poItem.uomName,
+                        batchTracking: poItem.batchTracking,
+                        heatTracking: poItem.heatTracking,
+                        serialTracking: poItem.serialTracking,
                         pendingQty: poItem.pendingQty,
                       },
                     }))
@@ -377,6 +392,7 @@ const GrnFormDrawerInner: FC<GrnFormDrawerProps> = ({ open, onClose, grnId }) =>
                         form={form}
                         items={items}
                         locations={locations}
+                        locationsSelect={locationsSelect}
                         grades={grades}
                         poItemInfo={poItemInfo}
                         onRemove={() => remove(field.name)}
@@ -399,6 +415,8 @@ interface GrnItemRowProps {
   form: FormInstance
   items: ProcurementItemOption[]
   locations: LocationOption[]
+  /** Search, "Load more" and pick memory for the dropdown fed by locations. */
+  locationsSelect?: LookupSelectProps
   grades: MaterialGrade[]
   poItemInfo: Record<string, PoItemInfo>
   onRemove: () => void
@@ -409,6 +427,7 @@ const GrnItemRow: FC<GrnItemRowProps> = ({
   form,
   items,
   locations,
+  locationsSelect,
   grades,
   poItemInfo,
   onRemove,
@@ -420,6 +439,7 @@ const GrnItemRow: FC<GrnItemRowProps> = ({
 
   const info = poItemId ? poItemInfo[poItemId] : undefined
   const selectedItem = items.find(i => i.id === itemId)
+  const tracking = info?.batchTracking !== undefined ? info : selectedItem
   const locationOptions = locations.map(l => ({ label: `${l.code} — ${l.name}`, value: l.id }))
   const gradeOptions = grades.map(g => ({ label: g.materialGrade, value: g.id }))
 
@@ -461,7 +481,7 @@ const GrnItemRow: FC<GrnItemRowProps> = ({
               rules={[
                 { required: true, message: 'Required' },
                 { type: 'number', min: 0.001, message: 'Must be > 0' },
-                ...(selectedItem?.serialTracking
+                ...(tracking?.serialTracking
                   ? [
                       {
                         validator: async (_: unknown, v: number) => {
@@ -483,6 +503,7 @@ const GrnItemRow: FC<GrnItemRowProps> = ({
             >
               <Select
                 placeholder="Location"
+                {...locationsSelect}
                 options={locationOptions}
                 showSearch
                 filterOption={(input, option) =>
@@ -516,9 +537,7 @@ const GrnItemRow: FC<GrnItemRowProps> = ({
               batch the user can never trace. Tracked fields are required for the
               same reason in reverse — GrnService throws if one is missing, and
               catching it here beats a 422 after the whole form is filled in. */}
-          {(selectedItem?.batchTracking ||
-            selectedItem?.heatTracking ||
-            selectedItem?.serialTracking) && (
+          {(tracking?.batchTracking || tracking?.heatTracking || tracking?.serialTracking) && (
             <div
               style={{
                 display: 'grid',
@@ -528,7 +547,7 @@ const GrnItemRow: FC<GrnItemRowProps> = ({
                 paddingTop: 8,
               }}
             >
-              {selectedItem?.batchTracking && (
+              {tracking?.batchTracking && (
                 <Form.Item
                   name={[field.name, 'batchNo']}
                   label="Batch No"
@@ -537,7 +556,7 @@ const GrnItemRow: FC<GrnItemRowProps> = ({
                   <Input placeholder="Batch no." />
                 </Form.Item>
               )}
-              {selectedItem?.heatTracking && (
+              {tracking?.heatTracking && (
                 <Form.Item
                   name={[field.name, 'heatNo']}
                   label="Heat No"
@@ -546,7 +565,7 @@ const GrnItemRow: FC<GrnItemRowProps> = ({
                   <Input placeholder="Heat no." />
                 </Form.Item>
               )}
-              {selectedItem?.serialTracking && (
+              {tracking?.serialTracking && (
                 <Form.Item
                   name={[field.name, 'serialNumbers']}
                   label="Serial Numbers"

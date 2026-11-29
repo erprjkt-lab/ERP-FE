@@ -1,9 +1,10 @@
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons'
-import { App, Button, Card, Tooltip, Typography } from 'antd'
+import { App, Button, Card, Col, Row, Tooltip, Typography } from 'antd'
 import type { TableColumnsType } from 'antd'
 import type { FC } from 'react'
 import { useState } from 'react'
 import { usePagePermission } from '@/hooks/usePagePermission'
+import { useServerPagination } from '@/hooks/useServerPagination'
 import { getErrorMessage } from '@/api/client'
 import { DataTable } from '@/components/ui/DataTable'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -12,6 +13,8 @@ import type { OpeningStock, OpeningStockItem } from '@/types/inventory'
 import { OpeningStockFormDrawer } from '../components/OpeningStockFormDrawer'
 import { useDeleteOpeningStock, useOpeningStocks } from '../hooks/useOpeningStocks'
 import { formatDateTime } from '@/utils/date'
+import { DateRangeFilter, dateRangeKey } from '@/components/ui/DateRangeFilter'
+import type { DateRangeParams } from '@/api/dateRange'
 
 const ITEM_COLUMNS: TableColumnsType<OpeningStockItem> = [
   {
@@ -53,7 +56,11 @@ export const OpeningStockList: FC = () => {
   const { message, modal } = App.useApp()
   const { canWrite, canDelete } = usePagePermission()
   const [drawerOpen, setDrawerOpen] = useState(false)
-  const { data: entries, isLoading } = useOpeningStocks()
+  // Paged on ERP-BE, so every entry is reachable, not just the newest 100.
+  // Date window, filtered on ERP-BE across every page.
+  const [dates, setDates] = useState<DateRangeParams>({})
+  const { page, pageSize, paginationProps } = useServerPagination(20, dateRangeKey(dates))
+  const { data: entries, meta, isLoading } = useOpeningStocks({ page, perPage: pageSize, ...dates })
   const { mutateAsync: deleteEntry } = useDeleteOpeningStock()
 
   const handleDelete = (record: OpeningStock) => {
@@ -118,7 +125,13 @@ export const OpeningStockList: FC = () => {
             </Button>
           ) : undefined
         }
-      />
+      >
+        <Row gutter={[12, 12]} align="middle">
+          <Col xs={24} sm={12} md={7}>
+            <DateRangeFilter value={dates} onChange={setDates} />
+          </Col>
+        </Row>
+      </PageHeader>
 
       <Card
         style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
@@ -132,6 +145,7 @@ export const OpeningStockList: FC = () => {
           rowKey="id"
           loading={isLoading}
           totalLabel="entries"
+          pagination={paginationProps(meta?.total)}
           fillHeight
           rowActions={record => getOpeningStockActions(record, handleDelete, canDelete)}
           expandable={{

@@ -1,4 +1,5 @@
 import { apiRequest } from '@/api/client'
+import { dateRangeQuery, type DateRangeParams } from '@/api/dateRange'
 import type { ApiEnvelope, PaginatedEnvelope } from '@/types/api'
 import type {
   ApiPurchaseRequisition,
@@ -9,8 +10,19 @@ import type {
 export function listPurchaseRequisitions(
   page = 1,
   perPage = 100,
+  search?: string,
+  status?: string,
+  dates: DateRangeParams = {},
 ): Promise<PaginatedEnvelope<ApiPurchaseRequisition>> {
-  return apiRequest('/api/v1/purchase-requisitions', { query: { page, per_page: perPage } })
+  return apiRequest('/api/v1/purchase-requisitions', {
+    query: {
+      page,
+      per_page: perPage,
+      ...(search ? { search } : {}),
+      ...(status ? { status } : {}),
+      ...dateRangeQuery(dates),
+    },
+  })
 }
 
 export function getPurchaseRequisition(id: number): Promise<ApiEnvelope<ApiPurchaseRequisition>> {
@@ -25,7 +37,7 @@ export function createPurchaseRequisition(
 
 export function updatePurchaseRequisition(
   id: number,
-  payload: UpdatePurchaseRequisitionPayload,
+  payload: UpdatePurchaseRequisitionPayload & { updated_at?: string },
 ): Promise<ApiEnvelope<ApiPurchaseRequisition>> {
   return apiRequest(`/api/v1/purchase-requisitions/${id}`, { method: 'PUT', body: payload })
 }

@@ -30,16 +30,17 @@ import './Dashboard.css'
 export const Dashboard: FC = () => {
   const navigate = useNavigate()
   const userName = useAuthStore(state => state.user?.name) ?? 'Admin'
-  const hasPermission = usePermissionStore(state => state.hasPermission)
   const { widgets, isLoading, isFetching, error, refetch } = useDashboard()
 
   const [stockSearch, setStockSearch] = useState('')
   const [stockFilter, setStockFilter] = useState<'all' | 'critical' | 'reorder'>('all')
 
-  const canViewStock = hasPermission('read stock')
-  const canViewGrn = hasPermission('read grn')
-  const canViewJobCards = hasPermission('read job-cards')
-  const canViewSalesOrders = hasPermission('read sales-orders')
+  // Access comes from the sidebar menu, which ERP-BE re-sends on every load, not
+  // the permission list captured at login, which goes stale when grants change.
+  const canViewStock = usePermissionStore(state => state.canRead('stock'))
+  const canViewGrn = usePermissionStore(state => state.canRead('grn'))
+  const canViewJobCards = usePermissionStore(state => state.canRead('job-cards'))
+  const canViewSalesOrders = usePermissionStore(state => state.canRead('sales-orders'))
 
   // Filtered low stock rows
   const filteredStock = useMemo(() => {

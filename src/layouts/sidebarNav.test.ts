@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { ApiSidebarNode } from '@/types/api/rbac'
-import { buildSidebarItems, findActiveKeys } from './sidebarNav'
+import {
+  buildSidebarItems,
+  COMPANY_INFO_PATH,
+  findActiveKeys,
+  withStaticAdminItems,
+} from './sidebarNav'
 
 const node = (
   overrides: Partial<ApiSidebarNode> & { id: number; name: string },
@@ -67,13 +72,10 @@ describe('buildSidebarItems', () => {
     expect(buildSidebarItems([node({ id: 1, name: 'Administration' })])).toEqual([])
   })
 
-  // ERP-BE has shipped two key shapes for reports — one module per area and one
-  // per report — and a deployment can be on either. Neither may expand in the
-  // sidebar: both collapse to a single link to the landing page.
-  it.each([
-    ['one module per area', ['reports-inventory', 'reports-purchase']],
-    ['one module per report', ['report-stock-ledger', 'report-grn-register']],
-  ])('collapses the reports folder into one link (%s)', (_label, moduleKeys) => {
+  // ERP-BE sends one module per report area; the folder must not expand in the
+  // sidebar but collapse to a single link to the landing page.
+  it('collapses the reports folder into one link', () => {
+    const moduleKeys = ['reports-inventory', 'reports-purchase']
     const [group] = buildSidebarItems([
       node({
         id: 9,
@@ -228,5 +230,49 @@ describe('quality modules as separate backend keys', () => {
     const labels = (quality as { children: { label: string }[] }).children.map(l => l.label)
 
     expect(labels).toEqual(['IPR', 'FIR', 'Inspection Parameters', 'IIR'])
+  })
+})
+
+describe('withStaticAdminItems', () => {
+  const companyInfo = { key: COMPANY_INFO_PATH, label: 'Company Info' }
+
+  it('joins an Administration folder the backend already sends', () => {
+    const items = withStaticAdminItems(
+      [
+        { key: 'folder-1', label: 'Administration', children: [{ key: '/hr/x', label: 'X' }] },
+        { key: 'folder-2', label: 'Masters', children: [{ key: '/masters/y', label: 'Y' }] },
+      ],
+      true,
+    )
+
+    expect(items).toHaveLength(2)
+    expect(items[0]).toMatchObject({
+      label: 'Administration',
+      children: [{ key: '/hr/x', label: 'X' }, companyInfo],
+    })
+  })
+
+  it('creates the folder when the backend sends none', () => {
+    const items = withStaticAdminItems([{ key: '/', label: 'Dashboard' }], true)
+
+    expect(items).toHaveLength(2)
+    expect(items[1]).toMatchObject({ label: 'Administration', children: [companyInfo] })
+  })
+
+  it('stands down once the backend sends the module itself', () => {
+    const fromBackend = buildSidebarItems([
+      node({
+        id: 1,
+        name: 'Administration',
+        children: [node({ id: 2, name: 'Company Info', module_key: 'company-info' })],
+      }),
+    ])
+
+    expect(withStaticAdminItems(fromBackend, true)).toEqual(fromBackend)
+  })
+
+  it('adds nothing for a user without read company-info', () => {
+    const items = [{ key: '/', label: 'Dashboard' }]
+    expect(withStaticAdminItems(items, false)).toEqual(items)
   })
 })

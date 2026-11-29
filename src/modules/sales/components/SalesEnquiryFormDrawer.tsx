@@ -26,8 +26,8 @@ import {
   useUpdateSalesEnquiry,
 } from '../hooks/useSalesEnquiries'
 import type { SalesEnquiryItemInput } from '../hooks/useSalesEnquiries'
-import { loadMoreRender } from '@/components/ui/loadMoreRender'
 import { deferMount } from '@/components/ui/deferMount'
+import { savedItemLabels, savedLabels, usePagedLookup } from '@/hooks/usePagedLookup'
 
 interface ItemRowValues {
   itemId: string
@@ -58,9 +58,16 @@ const SalesEnquiryFormDrawerInner: FC<SalesEnquiryFormDrawerProps> = ({
   const { message } = App.useApp()
   const [form] = Form.useForm<EnquiryFormValues>()
 
-  const { data: customers } = useSalesCustomers()
-  const { data: items, loadMore: loadMoreItems, hasMore: hasMoreItems } = useProcurementItems(false)
   const { data: existing, isLoading: loadingRecord } = useSalesEnquiry(enquiryId)
+  const { data: customers, select: customersSelect } = usePagedLookup(useSalesCustomers, {
+    saved: savedLabels([[existing?.partyId, existing?.partyName]]),
+  })
+  const { data: items, select: itemsSelect } = useProcurementItems(
+    false,
+    true,
+    undefined,
+    savedItemLabels(existing?.items),
+  )
   const { mutateAsync: create, isPending: creating } = useCreateSalesEnquiry()
   const { mutateAsync: update, isPending: updating } = useUpdateSalesEnquiry()
 
@@ -94,6 +101,12 @@ const SalesEnquiryFormDrawerInner: FC<SalesEnquiryFormDrawerProps> = ({
     onClose()
   }
 
+  // A line kept from the saved record keeps the uom it was saved with: its
+  // item can sit past what the item picker has loaded, leaving no uom to
+  // read from the list — and ERP-BE requires one on every line.
+  const savedUomId = (itemId: string) =>
+    [...(existing?.items ?? [])].find(saved => String(saved.itemId) === String(itemId))?.uomId
+
   const handleSubmit = async () => {
     if (isLocked) return
     const values = await form.validateFields()
@@ -104,7 +117,7 @@ const SalesEnquiryFormDrawerInner: FC<SalesEnquiryFormDrawerProps> = ({
       const prev = existing?.items.find(i => String(i.itemId) === row.itemId)
       return {
         itemId: row.itemId,
-        uomId: item?.uomId ?? null,
+        uomId: item?.uomId ?? savedUomId(row.itemId) ?? null,
         qty: row.qty,
         annualVolume: prev?.annualVolume ?? null,
         drawingNo: prev?.drawingNo ?? null,
@@ -174,6 +187,7 @@ const SalesEnquiryFormDrawerInner: FC<SalesEnquiryFormDrawerProps> = ({
                 >
                   <Select
                     placeholder="Select customer"
+                    {...customersSelect}
                     options={customerOptions}
                     showSearch
                     filterOption={(input, option) =>
@@ -240,7 +254,7 @@ const SalesEnquiryFormDrawerInner: FC<SalesEnquiryFormDrawerProps> = ({
                             <Select
                               placeholder="Select item"
                               options={itemOptions}
-                              popupRender={loadMoreRender(hasMoreItems, loadMoreItems)}
+                              {...itemsSelect}
                               showSearch
                               filterOption={(input, option) =>
                                 String(option?.label ?? '')

@@ -24,4 +24,9 @@ export interface ItemListParams {
   page?: number
   perPage?: number
   status?: string | null
+  /** Date window on ERP-BE (`from_date` / `to_date`), YYYY-MM-DD. */
+  fromDate?: string
+  toDate?: string
+  /** Free-text search on ERP-BE, where the endpoint supports it. */
+  search?: string
 }
