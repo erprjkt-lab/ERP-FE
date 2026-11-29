@@ -1,5 +1,5 @@
 import { Button, Divider } from 'antd'
-import type { ReactNode } from 'react'
+import type { ReactElement } from 'react'
 
 /** A "Load more" footer for a Select whose lookup returned only its first page.
  *
@@ -10,7 +10,9 @@ import type { ReactNode } from 'react'
 export function loadMoreRender(hasMore: boolean, onLoadMore: () => void, loading = false) {
   if (!hasMore) return undefined
 
-  return (menu: ReactNode) => (
+  // ReactElement in and out: antd 6.5 (the locked version) types popupRender that
+  // way; later 6.x widened it, so this fits both.
+  return (menu: ReactElement): ReactElement => (
     <>
       {menu}
       <Divider style={{ margin: '4px 0' }} />

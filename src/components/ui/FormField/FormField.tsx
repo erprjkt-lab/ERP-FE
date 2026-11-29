@@ -1,6 +1,6 @@
 import { DatePicker, Form, Input, InputNumber, Select, Switch, TimePicker } from 'antd'
 import type { FormItemProps, SelectProps } from 'antd'
-import type { FC, ReactNode } from 'react'
+import type { FC, ReactElement, ReactNode } from 'react'
 import { loadMoreRender } from '../loadMoreRender'
 
 type FieldType =
@@ -23,7 +23,7 @@ export interface FormFieldProps extends Omit<FormItemProps, 'children'> {
   loadingMore?: boolean
   /** A ready-made "Load more" footer, as usePagedLookup returns it. Takes
    *  precedence over hasMore/onLoadMore. */
-  popupRender?: (menu: ReactNode) => ReactNode
+  popupRender?: (menu: ReactElement) => ReactElement
   /** Server-side search and pick memory, as usePagedLookup's `select` carries. */
   onSearch?: (text: string) => void
   onSelect?: (value: unknown) => void

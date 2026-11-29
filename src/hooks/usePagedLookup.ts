@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { ReactNode } from 'react'
+import type { ReactElement } from 'react'
 import type { SelectProps } from 'antd'
 import { loadMoreRender } from '@/components/ui/loadMoreRender'
 import { useDebouncedValue } from './useDebouncedValue'
@@ -21,7 +21,7 @@ interface PagedList<T> {
 
 /** What a dropdown spreads onto its Select (or FormField). */
 export interface LookupSelectProps {
-  popupRender?: (menu: ReactNode) => ReactNode
+  popupRender?: (menu: ReactElement) => ReactElement
   onSearch: (text: string) => void
   onSelect: (value: unknown) => void
   onOpenChange: (open: boolean) => void
