@@ -1,12 +1,14 @@
 import {
   AppstoreOutlined,
   BarChartOutlined,
+  BuildOutlined,
   DashboardOutlined,
   SafetyCertificateOutlined,
   SettingOutlined,
   ShopOutlined,
   ShoppingCartOutlined,
   InboxOutlined,
+  TeamOutlined,
   ToolOutlined,
 } from '@ant-design/icons'
 import type { ReactNode } from 'react'
@@ -161,6 +163,7 @@ const MODULE_LABEL_OVERRIDES: Record<string, string> = {
 // BE icon names (feather-style, from the module registry) → the antd icon we render.
 const ICONS: Record<string, ReactNode> = {
   home: <DashboardOutlined />,
+  users: <TeamOutlined />,
   settings: <SettingOutlined />,
   database: <AppstoreOutlined />,
   box: <AppstoreOutlined />,
@@ -168,6 +171,8 @@ const ICONS: Record<string, ReactNode> = {
   'trending-up': <ShopOutlined />,
   package: <InboxOutlined />,
   cpu: <ToolOutlined />,
+  // Production already has the wrench, so Maintenance gets a distinct glyph.
+  tool: <BuildOutlined />,
   'check-circle': <SafetyCertificateOutlined />,
   'bar-chart-2': <BarChartOutlined />,
 }
