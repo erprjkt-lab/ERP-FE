@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   createLocation,
   deactivateLocation,
@@ -53,12 +53,18 @@ export function useLocations(
 }
 
 /** The same rows as useLocations(), shaped for the Store Location master screen. */
-export function useStoreLocations() {
+/** One page of the Store Locations master, searched (code, name) on ERP-BE. */
+export function useStoreLocations(page = 1, perPage = 20, search?: string) {
   const query = useQuery({
-    queryKey: ['locations'],
-    queryFn: async () => (await listLocations()).data,
+    queryKey: ['locations', 'page', page, perPage, search ?? ''],
+    queryFn: () => listLocations(page, perPage, search),
+    placeholderData: keepPreviousData,
   })
-  return { data: (query.data ?? []).map(toStoreLocation), isLoading: query.isLoading }
+  return {
+    data: (query.data?.data ?? []).map(toStoreLocation),
+    meta: query.data?.meta,
+    isLoading: query.isLoading,
+  }
 }
 
 function useLocationInvalidation() {

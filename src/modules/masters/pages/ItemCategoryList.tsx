@@ -1,23 +1,38 @@
 import type { FC } from 'react'
+import { useState } from 'react'
 import { SimpleMasterList } from '@/components/erp/SimpleMasterList'
 import { FormField } from '@/components/ui/FormField'
+import { savedLabels, usePagedLookup } from '@/hooks/usePagedLookup'
+import { useServerPagination } from '@/hooks/useServerPagination'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import type { ItemCategory } from '@/types/masters'
 import { MASTER_STATUS_OPTIONS } from '../constants'
 import {
   useCreateItemCategory,
   useDeleteItemCategory,
+  useItemCategories,
   useItemCategoryList,
   useUpdateItemCategory,
 } from '../hooks/useItemCategories'
 
 export const ItemCategoryList: FC = () => {
-  const { data: categories = [], isLoading } = useItemCategoryList()
+  const [search, setSearch] = useState('')
+  const { page, pageSize, paginationProps } = useServerPagination(20, search)
+  const {
+    data: categories = [],
+    meta,
+    isLoading,
+  } = useItemCategoryList(page, pageSize, search || undefined)
   const { mutateAsync: createItemCategory } = useCreateItemCategory()
   const { mutateAsync: updateItemCategory } = useUpdateItemCategory()
   const { mutateAsync: deleteItemCategory } = useDeleteItemCategory()
 
-  const parentOptions = categories.map(c => ({ label: c.name, value: c.id }))
+  // The row being edited is on this page, so its parent's name is known here
+  // even when the parent sits past the dropdown's first page.
+  const { data: parents, select: parentsSelect } = usePagedLookup(useItemCategories, {
+    saved: savedLabels(categories.map(c => [c.parentId, c.parentName])),
+  })
+  const parentOptions = parents.map(c => ({ label: c.name, value: String(c.id) }))
 
   return (
     <SimpleMasterList<ItemCategory>
@@ -29,6 +44,10 @@ export const ItemCategoryList: FC = () => {
       modalWidth={640}
       data={categories}
       loading={isLoading}
+      pagination={paginationProps(meta?.total)}
+      onSearch={setSearch}
+      searchPlaceholder="Search by name or code..."
+
       columns={[
         { title: 'Category Name', dataIndex: 'name', key: 'name' },
         { title: 'Parent Category', dataIndex: 'parentName', key: 'parentName' },
@@ -59,6 +78,7 @@ export const ItemCategoryList: FC = () => {
             label="Parent Category"
             name="parentId"
             fieldType="select"
+            {...parentsSelect}
             options={parentOptions}
           />
           <FormField label="Is Final" name="isFinal" fieldType="switch" valuePropName="checked" />

@@ -1,17 +1,21 @@
 import { StopOutlined } from '@ant-design/icons'
 import { App, Tag } from 'antd'
 import type { FC } from 'react'
+import { useState } from 'react'
 import { usePagePermission } from '@/hooks/usePagePermission'
 import { getErrorMessage } from '@/api/client'
 import { SimpleMasterList } from '@/components/erp/SimpleMasterList'
 import { FormField } from '@/components/ui/FormField'
 import { StatusBadge } from '@/components/ui/StatusBadge'
+import { usePagedLookup } from '@/hooks/usePagedLookup'
 import { usePdfDownload } from '@/hooks/usePdfDownload'
+import { useServerPagination } from '@/hooks/useServerPagination'
 import type { StoreLocation } from '@/types/masters'
 import {
   useCreateLocation,
   useDeactivateLocation,
   useDeleteLocation,
+  useLocations,
   useStoreLocations,
   useUpdateLocation,
 } from '../hooks/useLocations'
@@ -19,21 +23,33 @@ import {
 export const LocationList: FC = () => {
   const { canModify } = usePagePermission()
   const { modal, message } = App.useApp()
-  const { data: locations = [], isLoading } = useStoreLocations()
+  const [search, setSearch] = useState('')
+  const { page, pageSize, paginationProps } = useServerPagination(20, search)
+  const {
+    data: locations,
+    meta,
+    isLoading,
+  } = useStoreLocations(page, pageSize, search || undefined)
+  // LocationResource sends parent_location_id only, so parent names come from
+  // one wide lookup page. ponytail: a parent past the first 200 shows "—";
+  // drop this once the resource sends parent_name.
+  const { data: lookup = [] } = useLocations(1, 200)
+  const { data: parents, select: parentsSelect } = usePagedLookup(useLocations)
   const { mutateAsync: createLocation } = useCreateLocation()
   const { mutateAsync: updateLocation } = useUpdateLocation()
   const { mutateAsync: deactivateLocation } = useDeactivateLocation()
   const { mutateAsync: deleteLocation } = useDeleteLocation()
   const pdf = usePdfDownload()
 
-  const nameById = new Map(locations.map(location => [location.id, location.name]))
+  const nameById = new Map(
+    [...lookup, ...locations].map(location => [location.id, location.name] as const),
+  )
 
-  // A location can sit under any other one, but never under itself — the backend
-  // stores a self-referencing hierarchy where a parentless row is the warehouse.
-  const parentOptions = (editingId?: string) =>
-    locations
-      .filter(location => location.id !== editingId && location.isActive)
-      .map(location => ({ label: `${location.code} — ${location.name}`, value: location.id }))
+  // A location can sit under any other one — the backend stores a
+  // self-referencing hierarchy where a parentless row is the warehouse.
+  const parentOptions = parents
+    .filter(location => location.isActive)
+    .map(location => ({ label: `${location.code} — ${location.name}`, value: location.id }))
 
   const confirmDeactivate = (record: StoreLocation) =>
     modal.confirm({
@@ -62,6 +78,10 @@ export const LocationList: FC = () => {
       modalWidth={520}
       data={locations}
       loading={isLoading}
+      pagination={paginationProps(meta?.total)}
+      onSearch={setSearch}
+      searchPlaceholder="Search by code or name..."
+
       columns={[
         { title: 'Code', dataIndex: 'code', key: 'code', width: 140 },
         { title: 'Name', dataIndex: 'name', key: 'name' },
@@ -101,7 +121,9 @@ export const LocationList: FC = () => {
             name="parentLocationId"
             fieldType="select"
             placeholder="Leave empty to create a warehouse"
-            options={parentOptions()}
+            {...parentsSelect}
+            labelRender={({ label, value }) => label ?? nameById.get(String(value)) ?? value}
+            options={parentOptions}
           />
         </>
       )}

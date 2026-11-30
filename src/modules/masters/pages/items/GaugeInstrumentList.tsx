@@ -4,6 +4,7 @@ import type { FC } from 'react'
 import { useState } from 'react'
 import { SimpleMasterList } from '@/components/erp/SimpleMasterList'
 import { useServerPagination } from '@/hooks/useServerPagination'
+import { savedLabels, usePagedLookup } from '@/hooks/usePagedLookup'
 import { FormField } from '@/components/ui/FormField'
 import type { GaugeInstrument } from '@/types/masters'
 import {
@@ -18,16 +19,28 @@ import { formatDateTime } from '@/utils/date'
 const DATE_FORMAT = 'YYYY-MM-DD'
 
 export const GaugeInstrumentList: FC = () => {
-  const { page, pageSize, paginationProps } = useServerPagination(20)
-  const { data: gaugeInstruments = [], meta, isLoading } = useGaugeInstruments(page, pageSize)
+  const [search, setSearch] = useState('')
+  const { page, pageSize, paginationProps } = useServerPagination(20, search)
+  const {
+    data: gaugeInstruments = [],
+    meta,
+    isLoading,
+  } = useGaugeInstruments(page, pageSize, search || undefined)
   const { mutateAsync: createGaugeInstrument } = useCreateGaugeInstrument()
   const { mutateAsync: updateGaugeInstrument } = useUpdateGaugeInstrument()
   const { mutateAsync: deleteGaugeInstrument } = useDeleteGaugeInstrument()
   // The form's dropdown lists load the first time the drawer opens, not with
   // the page: most visits only read the table.
   const [formOpened, setFormOpened] = useState(false)
-  const { data: categories = [], isLoading: lookupsLoading } = useItemCategories(1, 200, {
+  // Searched and widened with "Load more" on ERP-BE; the row being edited is on
+  // this page, so its category's name is known even past the first page.
+  const {
+    data: categories,
+    select: categoriesSelect,
+    isLoading: lookupsLoading,
+  } = usePagedLookup(useItemCategories, {
     enabled: formOpened,
+    saved: savedLabels(gaugeInstruments.map(r => [r.categoryId, r.category])),
   })
 
   const categoryOptions = categories.map(c => ({ label: c.name, value: String(c.id) }))
@@ -43,6 +56,8 @@ export const GaugeInstrumentList: FC = () => {
       data={gaugeInstruments}
       loading={isLoading}
       pagination={paginationProps(meta?.total)}
+      onSearch={setSearch}
+      searchPlaceholder="Search by code or name..."
       onOpen={() => setFormOpened(true)}
       columns={[
         { title: 'Code', dataIndex: 'code', key: 'code', width: 110 },
@@ -85,6 +100,7 @@ export const GaugeInstrumentList: FC = () => {
               label="Category"
               name="categoryId"
               fieldType="select"
+              {...categoriesSelect}
               options={categoryOptions}
             />
             <FormField label="Price" name="price" fieldType="number" />

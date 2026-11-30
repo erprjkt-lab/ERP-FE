@@ -1,5 +1,6 @@
 import { Tag } from 'antd'
 import type { FC } from 'react'
+import { useState } from 'react'
 import { SimpleMasterList } from '@/components/erp/SimpleMasterList'
 import { useServerPagination } from '@/hooks/useServerPagination'
 import { FormField } from '@/components/ui/FormField'
@@ -19,8 +20,13 @@ const TYPE_OPTIONS: { label: string; value: RejectionDecision }[] = [
 ]
 
 export const RejectionReasonList: FC = () => {
-  const { page, pageSize, paginationProps } = useServerPagination(20)
-  const { data: reasons, meta, isLoading } = useRejectionReasons({ page }, pageSize)
+  const [search, setSearch] = useState('')
+  const { page, pageSize, paginationProps } = useServerPagination(20, search)
+  const {
+    data: reasons,
+    meta,
+    isLoading,
+  } = useRejectionReasons({ page, search: search || undefined }, pageSize)
   const { mutateAsync: createReason } = useCreateRejectionReason()
   const { mutateAsync: updateReason } = useUpdateRejectionReason()
   const { mutateAsync: deleteReason } = useDeleteRejectionReason()
@@ -36,6 +42,8 @@ export const RejectionReasonList: FC = () => {
       data={reasons}
       loading={isLoading}
       pagination={paginationProps(meta?.total)}
+      onSearch={setSearch}
+      searchPlaceholder="Search by reason..."
       columns={[
         {
           title: 'Type',

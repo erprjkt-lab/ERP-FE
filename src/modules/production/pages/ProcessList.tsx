@@ -1,5 +1,6 @@
 import { Tag } from 'antd'
 import type { FC } from 'react'
+import { useState } from 'react'
 import { useServerPagination } from '@/hooks/useServerPagination'
 import { SimpleMasterList } from '@/components/erp/SimpleMasterList'
 import { FormField } from '@/components/ui/FormField'
@@ -14,8 +15,13 @@ import {
 } from '../hooks/useProcesses'
 
 export const ProcessList: FC = () => {
-  const { page, pageSize, paginationProps } = useServerPagination()
-  const { data: processes = [], meta, isLoading } = useProcesses(page, pageSize)
+  const [search, setSearch] = useState('')
+  const { page, pageSize, paginationProps } = useServerPagination(20, search)
+  const {
+    data: processes = [],
+    meta,
+    isLoading,
+  } = useProcesses(page, pageSize, { search: search || undefined })
   const { mutateAsync: createProcess } = useCreateProcess()
   const { mutateAsync: updateProcess } = useUpdateProcess()
   const { mutateAsync: deleteProcess } = useDeleteProcess()
@@ -30,6 +36,8 @@ export const ProcessList: FC = () => {
       modalWidth={520}
       data={processes}
       pagination={paginationProps(meta?.total)}
+      onSearch={setSearch}
+      searchPlaceholder="Search by process name..."
       loading={isLoading}
       columns={[
         { title: 'Process Name', dataIndex: 'processName', key: 'processName' },

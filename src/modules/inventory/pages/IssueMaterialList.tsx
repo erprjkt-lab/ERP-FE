@@ -79,7 +79,9 @@ export const IssueMaterialList = ({ embedded = false }: IssueMaterialListProps) 
   const drafts = useJobCards({ status: JOB_CARD_STATUS_CODE[OPEN_STATUSES[0]], search: term })
   const running = useJobCards({ status: JOB_CARD_STATUS_CODE[OPEN_STATUSES[1]], search: term })
   const isLoading = drafts.isLoading || running.isLoading
-  const filtered = [...running.data, ...drafts.data]
+  // Newest first across both queries (ERP-BE's own order within each), so a
+  // job card just created isn't pushed behind every in-progress one.
+  const filtered = [...running.data, ...drafts.data].sort((a, b) => Number(b.id) - Number(a.id))
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>

@@ -8,6 +8,7 @@ import { FormSection } from '@/components/ui/FormSection'
 import type { IssueAgainstRequisitionLine } from '@/types/api/inventory'
 import { useStockRequisition } from '../hooks/useStockRequisitions'
 import { useIssueAgainstRequisition } from '../hooks/useStockIssues'
+import { useStockBalances } from '../hooks/useStockBalance'
 import { ItemLotAllocator, parseLotKey } from './ItemLotAllocator'
 import { deferMount } from '@/components/ui/deferMount'
 
@@ -89,6 +90,9 @@ const RequisitionIssueDrawerInner: FC<RequisitionIssueDrawerProps> = ({
     }
   }
 
+  // Every line's lots in one request rather than one per line.
+  const lots = useStockBalances(pendingItems.map(item => String(item.itemId)))
+
   return (
     <FormDrawer
       title={
@@ -139,6 +143,8 @@ const RequisitionIssueDrawerInner: FC<RequisitionIssueDrawerProps> = ({
               <ItemLotAllocator
                 key={String(item.id)}
                 itemId={String(item.itemId)}
+                rows={lots.rowsFor(String(item.itemId))}
+                loadingRows={lots.isLoadingFor(String(item.itemId))}
                 title={
                   `${item.itemCode ?? ''} ${item.itemName ?? ''}`.trim() || String(item.itemId)
                 }

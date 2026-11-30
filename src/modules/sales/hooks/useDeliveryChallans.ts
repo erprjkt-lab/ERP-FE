@@ -131,6 +131,9 @@ export function useCreateDeliveryChallan() {
       toDeliveryChallan((await createDeliveryChallan(payload)).data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['delivery-challans'] })
+      // Dispatch and cancel move stock (ERP-BE stockOut / reverse).
+      queryClient.invalidateQueries({ queryKey: ['stock-balance'] })
+      queryClient.invalidateQueries({ queryKey: ['stock-ledger'] })
       // Payload only carries sales_order_item_id, not the order id, so
       // invalidate every sales-order query rather than trying to target one.
       queryClient.invalidateQueries({ queryKey: ['sales-orders'] })
@@ -145,6 +148,9 @@ export function useCancelDeliveryChallan() {
       toDeliveryChallan((await cancelDeliveryChallan(Number(id))).data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['delivery-challans'] })
+      // Dispatch and cancel move stock (ERP-BE stockOut / reverse).
+      queryClient.invalidateQueries({ queryKey: ['stock-balance'] })
+      queryClient.invalidateQueries({ queryKey: ['stock-ledger'] })
       queryClient.invalidateQueries({ queryKey: ['sales-orders'] })
     },
   })

@@ -1,4 +1,5 @@
 import type { FC } from 'react'
+import { useState } from 'react'
 import { SimpleMasterList } from '@/components/erp/SimpleMasterList'
 import { FormField } from '@/components/ui/FormField'
 import { useServerPagination } from '@/hooks/useServerPagination'
@@ -17,8 +18,9 @@ interface ToolingListProps {
 
 /** Fixture and Die/Block masters, stored on ERP-BE and paged from it. */
 const ToolingList: FC<ToolingListProps> = ({ title, label, hooks, withType = false }) => {
-  const { page, pageSize, paginationProps } = useServerPagination(20)
-  const { data, meta, isLoading } = hooks.useList(page, pageSize)
+  const [search, setSearch] = useState('')
+  const { page, pageSize, paginationProps } = useServerPagination(20, search)
+  const { data, meta, isLoading } = hooks.useList(page, pageSize, search || undefined)
   const { mutateAsync: create } = hooks.useCreate()
   const { mutateAsync: update } = hooks.useUpdate()
   const { mutateAsync: remove } = hooks.useDelete()
@@ -33,6 +35,8 @@ const ToolingList: FC<ToolingListProps> = ({ title, label, hooks, withType = fal
       data={data}
       loading={isLoading}
       pagination={paginationProps(meta?.total)}
+      onSearch={setSearch}
+      searchPlaceholder="Search by code or name..."
       columns={[
         { title: 'Code', dataIndex: 'code', key: 'code', width: 130 },
         { title: 'Name', dataIndex: 'name', key: 'name' },

@@ -12,6 +12,7 @@ import type { TableColumnsType } from 'antd'
 import type { FC } from 'react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { usePagePermission } from '@/hooks/usePagePermission'
 import { useModulePermission } from '@/store/permissionStore'
 import { getErrorMessage } from '@/api/client'
@@ -185,12 +186,20 @@ export const SalesOrderList: FC = () => {
 
   // Date window, filtered on ERP-BE across every page.
   const [dates, setDates] = useState<DateRangeParams>({})
+  // Document no. / customer search, matched on ERP-BE; a new term starts at page 1.
+  const [searchInput, setSearchInput] = useState('')
+  const search = useDebouncedValue(searchInput.trim(), 300)
+  const [lastSearch, setLastSearch] = useState(search)
+  if (lastSearch !== search) {
+    setLastSearch(search)
+    setPage(1)
+  }
   const {
     data: orderItems,
     meta,
     isLoading,
     isFetching,
-  } = useSalesOrderItems({ page, perPage: pageSize, status, ...dates })
+  } = useSalesOrderItems({ page, perPage: pageSize, status, search: search || undefined, ...dates })
   const { mutateAsync: runAction } = useSalesOrderAction()
   const { mutateAsync: removeOrder } = useDeleteSalesOrder()
 
@@ -323,6 +332,14 @@ export const SalesOrderList: FC = () => {
               allowClear
               style={{ width: '100%' }}
               options={STATUS_OPTIONS}
+            />
+          </Col>
+          <Col xs={24} sm={12} md={7}>
+            <Input.Search
+              placeholder="Search by order no. or customer..."
+              value={searchInput}
+              onChange={e => setSearchInput(e.target.value)}
+              allowClear
             />
           </Col>
           {status && (

@@ -52,7 +52,6 @@ import {
 } from '../hooks/usePurchaseEnquiries'
 import {
   useCreatePurchaseOrderFromEnquiry,
-  useFindPurchaseOrderForEnquiry,
   useSelectSupplierForEnquiry,
 } from '../hooks/usePurchaseOrders'
 import { getErrorMessage } from '@/api/client'
@@ -78,10 +77,6 @@ export const PurchaseEnquiryDetail: FC = () => {
   const [editOpen, setEditOpen] = useState(false)
   const { data: enquiry, isLoading } = usePurchaseEnquiry(id)
   const { data: suppliers, select: suppliersSelect } = usePagedLookup(useSuppliers)
-  // ponytail: full PO list (per_page=100) only to find the order raised from this
-  // enquiry — ERP-BE exposes no purchase_enquiry_id filter on the PO index, and the
-  // link silently drops past 100 orders. Ask BE for the filter if that bites.
-  const findPurchaseOrder = useFindPurchaseOrderForEnquiry()
   const { mutateAsync: addSupplier, isPending: addingSupplier } = useAddSupplierToEnquiry()
   const { mutateAsync: removeSupplier } = useRemoveSupplierFromEnquiry()
   const { mutateAsync: createPO, isPending: creatingPO } = useCreatePurchaseOrderFromEnquiry()
@@ -108,10 +103,9 @@ export const PurchaseEnquiryDetail: FC = () => {
     )
   }
 
-  const openLinkedOrder = async () => {
-    // ERP-BE sends the linked PO with the enquiry; the PO lookup only covers a
-    // server that doesn't yet.
-    const orderId = enquiry.purchaseOrderId ?? (await findPurchaseOrder(enquiry.id))
+  const openLinkedOrder = () => {
+    // ERP-BE sends the linked PO with the enquiry (purchaseOrders is eager-loaded).
+    const orderId = enquiry.purchaseOrderId
     if (orderId) navigate(`/purchase/orders/${orderId}`)
     else message.error('No purchase order found for this enquiry')
   }

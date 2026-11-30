@@ -42,7 +42,7 @@ export const RawMaterialForm: FC = () => {
       [rawMaterial?.alternateUomId, rawMaterial?.alternateUom],
     ]),
   })
-  const { hsnCodeOptions, onValuesChange: autofillGst } = useHsnGstAutofill(form)
+  const { hsnCodeOptions, hsnSelect, onValuesChange: autofillGst } = useHsnGstAutofill(form)
   const { data: materialGrades, select: materialGradesSelect } = usePagedLookup(useMaterialGrades, {
     saved: savedLabels([[rawMaterial?.materialGradeId, rawMaterial?.materialGrade]]),
   })
@@ -207,6 +207,7 @@ export const RawMaterialForm: FC = () => {
                   label="HSN Code"
                   name="hsnCode"
                   fieldType="select"
+                  {...hsnSelect}
                   options={hsnCodeOptions}
                 />
               </Col>

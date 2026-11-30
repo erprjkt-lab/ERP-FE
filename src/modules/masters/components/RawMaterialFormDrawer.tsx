@@ -47,7 +47,7 @@ const RawMaterialFormDrawerInner: FC<RawMaterialFormDrawerProps> = ({
       [rawMaterial?.alternateUomId, rawMaterial?.alternateUom],
     ]),
   })
-  const { hsnCodeOptions, onValuesChange: autofillGst } = useHsnGstAutofill(form)
+  const { hsnCodeOptions, hsnSelect, onValuesChange: autofillGst } = useHsnGstAutofill(form)
   const { data: materialGrades, select: materialGradesSelect } = usePagedLookup(useMaterialGrades, {
     saved: savedLabels([[rawMaterial?.materialGradeId, rawMaterial?.materialGrade]]),
   })
@@ -205,6 +205,7 @@ const RawMaterialFormDrawerInner: FC<RawMaterialFormDrawerProps> = ({
               label="HSN Code"
               name="hsnCode"
               fieldType="select"
+              {...hsnSelect}
               options={hsnCodeOptions}
             />
             <FormField label="GST %" name="gstPercent" fieldType="number" />

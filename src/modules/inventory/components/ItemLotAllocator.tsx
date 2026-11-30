@@ -32,6 +32,10 @@ export function parseLotKey(key: string): {
 
 export interface ItemLotAllocatorProps {
   itemId: string
+  /** The item's lots, when the form already loaded every line's lots in one
+   *  request (useStockBalances). Left out, the allocator fetches its own. */
+  rows?: StockBalanceRow[]
+  loadingRows?: boolean
   title: ReactNode
   /** Scope to one store and drop the Location column — adjustments and
    *  transfers work within a single location. Leave unset to allocate across
@@ -54,6 +58,8 @@ export interface ItemLotAllocatorProps {
 /** One item's stock, lot by lot, with a number to fill in against each. */
 export const ItemLotAllocator: FC<ItemLotAllocatorProps> = ({
   itemId,
+  rows: givenRows,
+  loadingRows = false,
   title,
   locationId,
   stockLabel = 'Available Qty',
@@ -65,7 +71,9 @@ export const ItemLotAllocator: FC<ItemLotAllocatorProps> = ({
   extra,
   emptyText,
 }) => {
-  const { data: rows, isLoading } = useStockBalance(itemId)
+  const own = useStockBalance(givenRows ? undefined : itemId)
+  const rows = givenRows ?? own.data
+  const isLoading = givenRows ? loadingRows : own.isLoading
 
   const lots = locationId ? rows.filter(row => row.locationId === locationId) : rows
 

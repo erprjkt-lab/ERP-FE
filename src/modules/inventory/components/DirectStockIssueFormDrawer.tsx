@@ -10,6 +10,7 @@ import { useEmployees } from '@/modules/hr/hooks/useEmployees'
 import { useProcurementItems } from '@/modules/procurement/hooks/useProcurementItems'
 import type { DirectIssueLine } from '@/types/api/inventory'
 import { useCreateDirectStockIssue } from '../hooks/useStockIssues'
+import { useStockBalances } from '../hooks/useStockBalance'
 import { ItemLotAllocator, parseLotKey } from './ItemLotAllocator'
 import { deferMount } from '@/components/ui/deferMount'
 import { usePagedLookup } from '@/hooks/usePagedLookup'
@@ -107,6 +108,9 @@ const DirectStockIssueFormDrawerInner: FC<DirectStockIssueFormDrawerProps> = ({
     }
   }
 
+  // Every line's lots in one request rather than one per line.
+  const lots = useStockBalances(itemLines.map(line => line.itemId))
+
   return (
     <FormDrawer
       title="Direct Stock Issue"
@@ -203,6 +207,8 @@ const DirectStockIssueFormDrawerInner: FC<DirectStockIssueFormDrawerProps> = ({
               <ItemLotAllocator
                 key={line.itemId}
                 itemId={line.itemId}
+                rows={lots.rowsFor(line.itemId)}
+                loadingRows={lots.isLoadingFor(line.itemId)}
                 title={line.itemLabel}
                 qtyLabel="Issue Qty"
                 values={line.qtyByLot}

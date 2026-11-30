@@ -50,10 +50,10 @@ function toPayload(input: Partial<GaugeInstrumentInput>) {
   }
 }
 
-export function useGaugeInstruments(page = 1, perPage = 20) {
+export function useGaugeInstruments(page = 1, perPage = 20, search?: string) {
   const query = useQuery({
-    queryKey: ['gaugeInstruments', page, perPage],
-    queryFn: () => gaugeInstrumentsApi.list(page, perPage),
+    queryKey: ['gaugeInstruments', page, perPage, search ?? ''],
+    queryFn: () => gaugeInstrumentsApi.list(page, perPage, search),
     placeholderData: keepPreviousData,
   })
   // ERP-BE sends category_name with each item; the category master is fetched

@@ -300,3 +300,40 @@ export interface PurchaseEnquiryItemRow {
   requiredDate?: string
   purchaseOrderId?: ID
 }
+
+export type PurchaseInvoiceStatus = 'DRAFT' | 'POSTED' | 'CANCELLED'
+
+export interface PurchaseInvoiceItem {
+  id: ID
+  grnItemId: ID | null
+  itemId: ID
+  itemCode?: string
+  itemName?: string
+  uomName?: string
+  qty: number
+  rate: number
+  grnRate: number | null
+  discountPercent: number
+  discountAmount: number
+  taxPercent: number
+  taxAmount: number
+  lineTotal: number
+  itemRemark: string | null
+}
+
+export interface PurchaseInvoice {
+  id: ID
+  invoiceNumber: string
+  supplierId: ID
+  supplierName?: string
+  supplierInvoiceNo: string | null
+  supplierInvoiceDate: string | null
+  invoiceDate: string
+  taxableAmount: number
+  taxAmount: number
+  netAmount: number
+  status: PurchaseInvoiceStatus
+  remarks: string | null
+  items: PurchaseInvoiceItem[]
+  createdAt: string
+}

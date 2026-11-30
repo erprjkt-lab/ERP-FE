@@ -19,7 +19,7 @@ import type { ProcurementItemOption } from '../hooks/useProcurementItems'
 import { ITEM_LOOKUP_PAGE_SIZE, useProcurementItems } from '../hooks/useProcurementItems'
 import type { GrnItemInput } from '../hooks/usePurchaseGrns'
 import { useCreateGrn, useGrn, useUpdateGrn } from '../hooks/usePurchaseGrns'
-import { usePurchaseOrderItems } from '../hooks/usePurchaseOrders'
+import { usePendingPoOptions, usePurchaseOrderItems } from '../hooks/usePurchaseOrders'
 import { deferMount } from '@/components/ui/deferMount'
 import { savedLabels, usePagedLookup } from '@/hooks/usePagedLookup'
 import type { LookupSelectProps } from '@/hooks/usePagedLookup'
@@ -81,13 +81,17 @@ const GrnFormDrawerInner: FC<GrnFormDrawerProps> = ({ open, onClose, grnId }) =>
 
   const supplierId = Form.useWatch('supplierId', form) as string | undefined
 
-  // Only POs that still have something to receive — ERP-BE's pending_only filter
-  // on the flat PO-line listing, which also feeds the PO Items picker below.
-  const { data: pendingPoItems } = usePurchaseOrderItems({
-    pendingOnly: true,
-    supplierId,
-    perPage: 200,
-  })
+  // Only POs that still have something to receive (ERP-BE pending_only), then
+  // the chosen PO's own pending lines for the PO Items picker below.
+  const {
+    options: poOptions,
+    select: poSelect,
+    filterOption: poFilterOption,
+  } = usePendingPoOptions(supplierId)
+  const { data: pendingPoItems } = usePurchaseOrderItems(
+    { pendingOnly: true, purchaseOrderId: selectedPoId, perPage: 200 },
+    !!selectedPoId,
+  )
   // PO lines carry their item's tracking flags; the item list is only fetched
   // to fill them in from a server too old to send them.
   const { data: items } = useProcurementItems(
@@ -97,13 +101,6 @@ const GrnFormDrawerInner: FC<GrnFormDrawerProps> = ({ open, onClose, grnId }) =>
   )
 
   const supplierOptions = (suppliers ?? []).map(s => ({ label: s.name, value: s.id }))
-
-  const poOptions = [
-    ...new Map(pendingPoItems.map(row => [row.purchaseOrderId, row])).values(),
-  ].map(row => ({
-    label: `${row.poNumber} — ${row.supplierName ?? ''}`,
-    value: row.purchaseOrderId,
-  }))
 
   const poItemOptions = pendingPoItems
     .filter(row => row.purchaseOrderId === selectedPoId)
@@ -352,14 +349,11 @@ const GrnFormDrawerInner: FC<GrnFormDrawerProps> = ({ open, onClose, grnId }) =>
                               setSelectedPoId(v)
                               setSelectedPoItemIds([])
                             }}
+                            {...poSelect}
                             options={poOptions}
                             showSearch
                             allowClear
-                            filterOption={(input, option) =>
-                              String(option?.label ?? '')
-                                .toLowerCase()
-                                .includes(input.toLowerCase())
-                            }
+                            filterOption={poFilterOption}
                             style={{ width: '100%' }}
                           />
                         </div>

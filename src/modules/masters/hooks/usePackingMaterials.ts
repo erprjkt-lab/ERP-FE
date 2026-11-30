@@ -40,10 +40,10 @@ function toPayload(input: Partial<PackingMaterialInput>) {
   }
 }
 
-export function usePackingMaterials(page = 1, perPage = 20) {
+export function usePackingMaterials(page = 1, perPage = 20, search?: string) {
   const query = useQuery({
-    queryKey: ['packingMaterials', page, perPage],
-    queryFn: () => packingMaterialsApi.list(page, perPage),
+    queryKey: ['packingMaterials', page, perPage, search ?? ''],
+    queryFn: () => packingMaterialsApi.list(page, perPage, search),
     placeholderData: keepPreviousData,
   })
   // ERP-BE sends category/uom names with each item; the two masters are fetched

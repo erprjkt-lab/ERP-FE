@@ -97,6 +97,12 @@ const PurchaseGrnDetail = lazy(() =>
 )
 const PurchaseGrnForm = lazy(() => loadProcurement().then(m => ({ default: m.PurchaseGrnForm })))
 const PurchaseGrnList = lazy(() => loadProcurement().then(m => ({ default: m.PurchaseGrnList })))
+const PurchaseInvoiceList = lazy(() =>
+  loadProcurement().then(m => ({ default: m.PurchaseInvoiceList })),
+)
+const PurchaseInvoiceDetail = lazy(() =>
+  loadProcurement().then(m => ({ default: m.PurchaseInvoiceDetail })),
+)
 const PurchaseOrderDetail = lazy(() =>
   loadProcurement().then(m => ({ default: m.PurchaseOrderDetail })),
 )
@@ -203,6 +209,7 @@ const IMPLEMENTED_PATHS = new Set([
   '/purchase/enquiries',
   '/purchase/orders',
   '/purchase/grn',
+  '/purchase/invoices',
   '/sales/enquiries',
   '/sales/quotations',
   '/sales/orders',
@@ -333,6 +340,8 @@ function App() {
                 <Route path="/purchase/grn" element={<PurchaseGrnList />} />
                 <Route path="/purchase/grn/new" element={<PurchaseGrnForm />} />
                 <Route path="/purchase/grn/:id" element={<PurchaseGrnDetail />} />
+                <Route path="/purchase/invoices" element={<PurchaseInvoiceList />} />
+                <Route path="/purchase/invoices/:id" element={<PurchaseInvoiceDetail />} />
 
                 <Route path="/sales/enquiries" element={<SalesEnquiryList />} />
                 <Route path="/sales/enquiries/new" element={<SalesEnquiryForm />} />

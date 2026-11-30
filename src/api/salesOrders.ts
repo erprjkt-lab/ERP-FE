@@ -79,6 +79,7 @@ export function listSalesOrderItems(
       per_page: params.perPage ?? 20,
       ...(params.status ? { status: params.status } : {}),
       ...(params.itemId ? { item_id: params.itemId } : {}),
+      ...(params.search ? { search: params.search } : {}),
     },
   })
 }

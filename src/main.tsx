@@ -31,6 +31,9 @@ const MASTER_KEY_ROOTS = new Set([
   'gaugeInstruments',
   'machines',
   'packingMaterials',
+  'fixtures',
+  'dieBlocks',
+  'rejection-reasons',
 ])
 
 function isMasterData(key: readonly unknown[]): boolean {

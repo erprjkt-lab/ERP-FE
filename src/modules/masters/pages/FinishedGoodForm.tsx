@@ -45,7 +45,7 @@ export const FinishedGoodForm: FC = () => {
       [finishedGood?.alternateUomId, finishedGood?.alternateUom],
     ]),
   })
-  const { hsnCodeOptions, onValuesChange: autofillGst } = useHsnGstAutofill(form)
+  const { hsnCodeOptions, hsnSelect, onValuesChange: autofillGst } = useHsnGstAutofill(form)
   const { data: materialGrades, select: materialGradesSelect } = usePagedLookup(useMaterialGrades, {
     saved: savedLabels([[finishedGood?.materialGradeId, finishedGood?.materialGrade]]),
   })
@@ -210,6 +210,7 @@ export const FinishedGoodForm: FC = () => {
                   label="HSN Code"
                   name="hsnCode"
                   fieldType="select"
+                  {...hsnSelect}
                   options={hsnCodeOptions}
                 />
               </Col>

@@ -8,10 +8,6 @@ import type {
   PurchaseOrderUpdatePayload,
 } from '@/types/api/procurement'
 
-export function listPurchaseOrders(): Promise<PaginatedEnvelope<ApiPurchaseOrder>> {
-  return apiRequest('/api/v1/purchase-orders', { query: { per_page: 100 } })
-}
-
 export function getPurchaseOrder(id: number): Promise<ApiEnvelope<ApiPurchaseOrder>> {
   return apiRequest(`/api/v1/purchase-orders/${id}`)
 }
@@ -33,6 +29,8 @@ export function updatePurchaseOrder(
  *  received POs whose line has received_qty < ordered_qty — what GRN receives against. */
 export interface PurchaseOrderItemListParams extends ItemListParams {
   supplierId?: string | null
+  /** One PO's lines (ERP-BE filter: purchase_order_id). */
+  purchaseOrderId?: string
   pendingOnly?: boolean
   /** PO number, item code or item name (ERP-BE PurchaseOrderItemRepository). */
   search?: string
@@ -49,6 +47,7 @@ export function listPurchaseOrderItems(
       per_page: params.perPage ?? 20,
       ...(params.status ? { status: params.status } : {}),
       ...(params.supplierId ? { supplier_id: params.supplierId } : {}),
+      ...(params.purchaseOrderId ? { purchase_order_id: params.purchaseOrderId } : {}),
       ...(params.pendingOnly ? { pending_only: 1 } : {}),
       ...(params.search ? { search: params.search } : {}),
     },

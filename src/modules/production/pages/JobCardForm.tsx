@@ -16,6 +16,7 @@ import { useItemProcessRoute } from '../hooks/useItemProcessRoute'
 import { useProcesses } from '../hooks/useProcesses'
 import { getErrorMessage } from '@/api/client'
 import { usePagedLookup } from '@/hooks/usePagedLookup'
+import { useSearchLookup } from '@/hooks/useSearchLookup'
 
 const ROUTE_TYPE_OPTIONS = [
   { label: 'Standard', value: 'standard' },
@@ -47,7 +48,13 @@ export const JobCardForm: FC = () => {
   const { message } = App.useApp()
   const [form] = Form.useForm<JobCardFormValues>()
 
-  const { data: finishedGoods = [] } = useFinishedGoods()
+  // Searched (code, name) and widened with "Load more" on ERP-BE.
+  const itemLookup = useSearchLookup()
+  const {
+    data: finishedGoods = [],
+    meta: finishedGoodsMeta,
+    isFetching: fetchingFinishedGoods,
+  } = useFinishedGoods(1, itemLookup.perPage, false, true, itemLookup.search)
   const { data: locations, select: locationsSelect } = usePagedLookup(useLocations)
   const { data: customers, select: customersSelect } = usePagedLookup(useCustomers)
   const { data: processes, select: processesSelect } = usePagedLookup(useProcesses)
@@ -56,10 +63,17 @@ export const JobCardForm: FC = () => {
   const itemId = Form.useWatch('itemId', form) as string | undefined
   const overrideRoute = Form.useWatch('overrideRoute', form) as boolean | undefined
   const { data: activeRoute, isLoading: loadingRoute } = useItemProcessRoute(itemId)
-  const { data: salesOrderLines } = useSalesOrderItems({
+  // Searched (order no., customer) and widened with "Load more" on ERP-BE.
+  const salesOrderLineLookup = useSearchLookup()
+  const {
+    data: salesOrderLines,
+    meta: salesOrderLinesMeta,
+    isFetching: fetchingSalesOrderLines,
+  } = useSalesOrderItems({
     itemId,
     status: 'CONFIRMED',
-    perPage: 100,
+    perPage: salesOrderLineLookup.perPage,
+    search: salesOrderLineLookup.search,
   })
 
   // The line list is item-scoped, so a stale selection from a previous item
@@ -150,6 +164,11 @@ export const JobCardForm: FC = () => {
                   label="Item"
                   name="itemId"
                   fieldType="select"
+                  {...itemLookup.select(
+                    itemOptions,
+                    finishedGoodsMeta?.total,
+                    fetchingFinishedGoods,
+                  )}
                   options={itemOptions}
                   placeholder="Select finished good"
                   rules={[{ required: true, message: 'Item is required' }]}
@@ -160,6 +179,11 @@ export const JobCardForm: FC = () => {
                   label="Sales Order"
                   name="salesOrderLineId"
                   fieldType="select"
+                  {...salesOrderLineLookup.select(
+                    salesOrderLineOptions,
+                    salesOrderLinesMeta?.total,
+                    fetchingSalesOrderLines,
+                  )}
                   options={salesOrderLineOptions}
                   disabled={!itemId}
                   placeholder={

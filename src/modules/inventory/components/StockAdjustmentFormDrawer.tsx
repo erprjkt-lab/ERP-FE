@@ -16,6 +16,7 @@ import {
   useUpdateStockAdjustment,
 } from '../hooks/useStockAdjustments'
 import { useLocations } from '../hooks/useLocations'
+import { useStockBalances } from '../hooks/useStockBalance'
 import { ItemLotAllocator, lotKey, parseLotKey } from './ItemLotAllocator'
 import { deferMount } from '@/components/ui/deferMount'
 import { savedItemLabels, savedLabels, usePagedLookup } from '@/hooks/usePagedLookup'
@@ -191,6 +192,9 @@ const StockAdjustmentFormDrawerInner: FC<StockAdjustmentFormDrawerProps> = ({
 
   const statusBadge = existing ? STOCK_ADJUSTMENT_STATUS_BADGE[existing.status] : undefined
 
+  // Every line's lots in one request rather than one per line.
+  const lots = useStockBalances(countedItems)
+
   return (
     <FormDrawer
       loading={loadingRecord}
@@ -319,6 +323,8 @@ const StockAdjustmentFormDrawerInner: FC<StockAdjustmentFormDrawerProps> = ({
                   <ItemLotAllocator
                     key={itemId}
                     itemId={itemId}
+                    rows={lots.rowsFor(itemId)}
+                    loadingRows={lots.isLoadingFor(itemId)}
                     title={item ? `${item.code} — ${item.name}` : itemId}
                     locationId={locationId}
                     stockLabel="System Qty"

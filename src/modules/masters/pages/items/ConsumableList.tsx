@@ -3,6 +3,7 @@ import type { FC } from 'react'
 import { useState } from 'react'
 import { SimpleMasterList } from '@/components/erp/SimpleMasterList'
 import { useServerPagination } from '@/hooks/useServerPagination'
+import { savedLabels, usePagedLookup } from '@/hooks/usePagedLookup'
 import { FormField } from '@/components/ui/FormField'
 import type { Consumable } from '@/types/masters'
 import { MASTER_STATUS_OPTIONS } from '../../constants'
@@ -17,21 +18,34 @@ import { useHsnGstAutofill } from '../../hooks/useHsnGstAutofill'
 import { useUoms } from '../../hooks/useUoms'
 
 export const ConsumableList: FC = () => {
-  const { page, pageSize, paginationProps } = useServerPagination(20)
-  const { data: consumables = [], meta, isLoading } = useConsumables(page, pageSize)
+  const [search, setSearch] = useState('')
+  const { page, pageSize, paginationProps } = useServerPagination(20, search)
+  const {
+    data: consumables = [],
+    meta,
+    isLoading,
+  } = useConsumables(page, pageSize, true, true, search || undefined)
   const { mutateAsync: createConsumable } = useCreateConsumable()
   const { mutateAsync: updateConsumable } = useUpdateConsumable()
   const { mutateAsync: deleteConsumable } = useDeleteConsumable()
   // The form's dropdown lists load the first time the drawer opens, not with
   // the page: most visits only read the table.
   const [formOpened, setFormOpened] = useState(false)
-  const { data: categories = [], isLoading: loadingCategories } = useItemCategories(1, 200, {
+  // Searched and widened with "Load more" on ERP-BE; the row being edited is on
+  // this page, so its category's name is known even past the first page.
+  const {
+    data: categories,
+    select: categoriesSelect,
+    isLoading: loadingCategories,
+  } = usePagedLookup(useItemCategories, {
     enabled: formOpened,
+    saved: savedLabels(consumables.map(r => [r.categoryId, r.category])),
   })
   const { data: uoms = [], isLoading: loadingUoms } = useUoms(1, 200, { enabled: formOpened })
   const [form] = Form.useForm()
   const {
     hsnCodeOptions,
+    hsnSelect,
     onValuesChange: autofillGst,
     isLoading: loadingHsn,
   } = useHsnGstAutofill(form, formOpened)
@@ -53,6 +67,8 @@ export const ConsumableList: FC = () => {
       data={consumables}
       loading={isLoading}
       pagination={paginationProps(meta?.total)}
+      onSearch={setSearch}
+      searchPlaceholder="Search by code or name..."
       onOpen={() => setFormOpened(true)}
       columns={[
         { title: 'Code', dataIndex: 'code', key: 'code', width: 110 },
@@ -76,6 +92,7 @@ export const ConsumableList: FC = () => {
                 label="Category"
                 name="categoryId"
                 fieldType="select"
+                {...categoriesSelect}
                 options={categoryOptions}
                 rules={[{ required: true, message: 'Category is required' }]}
               />
@@ -97,6 +114,7 @@ export const ConsumableList: FC = () => {
                 label="HSN Code"
                 name="hsnCode"
                 fieldType="select"
+                {...hsnSelect}
                 options={hsnCodeOptions}
               />
               <FormField label="GST %" name="gstPercent" fieldType="number" />

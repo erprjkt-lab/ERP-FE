@@ -9,6 +9,7 @@ import { FormSection } from '@/components/ui/FormSection'
 import { useProcurementItems } from '@/modules/procurement/hooks/useProcurementItems'
 import { useCreateStockTransfer } from '../hooks/useStockTransfers'
 import { useLocations } from '../hooks/useLocations'
+import { useStockBalances } from '../hooks/useStockBalance'
 import { ItemLotAllocator, parseLotKey } from './ItemLotAllocator'
 import { deferMount } from '@/components/ui/deferMount'
 import { usePagedLookup } from '@/hooks/usePagedLookup'
@@ -105,6 +106,9 @@ const StockTransferFormDrawerInner: FC<StockTransferFormDrawerProps> = ({ open, 
       message.error(getErrorMessage(error))
     }
   }
+
+  // Every line's lots in one request rather than one per line.
+  const lots = useStockBalances(movedItems)
 
   return (
     <FormDrawer
@@ -246,6 +250,8 @@ const StockTransferFormDrawerInner: FC<StockTransferFormDrawerProps> = ({ open, 
                 <ItemLotAllocator
                   key={itemId}
                   itemId={itemId}
+                  rows={lots.rowsFor(itemId)}
+                  loadingRows={lots.isLoadingFor(itemId)}
                   title={item ? `${item.code} — ${item.name}` : itemId}
                   locationId={fromLocationId}
                   stockLabel="Available Qty"

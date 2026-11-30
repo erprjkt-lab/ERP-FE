@@ -5,10 +5,10 @@ import {
   approvePurchaseOrder,
   getPurchaseOrder,
   listPurchaseOrderItems,
-  listPurchaseOrders,
   updatePurchaseOrder,
 } from '@/api/purchaseOrders'
 import type { PurchaseOrderItemListParams } from '@/api/purchaseOrders'
+import { useSearchLookup } from '@/hooks/useSearchLookup'
 import type {
   ApiPurchaseOrder,
   ApiPurchaseOrderItem,
@@ -101,31 +101,6 @@ function toPurchaseOrder(api: ApiPurchaseOrder): PurchaseOrder {
     approvedBy: api.approved_by != null ? String(api.approved_by) : null,
     createdAt: api.created_at ?? '',
     updatedAt: api.updated_at ?? api.created_at ?? '',
-  }
-}
-
-export function usePurchaseOrders() {
-  const query = useQuery({
-    queryKey: ['purchase-orders'],
-    queryFn: async () => (await listPurchaseOrders()).data,
-  })
-  return { data: (query.data ?? []).map(toPurchaseOrder), isLoading: query.isLoading }
-}
-
-/**
- * Resolves the PO raised from an enquiry, on demand. ERP-BE's enquiry carries no
- * link to its PO and the PO list can't be filtered by enquiry, so the PO list is
- * read — but only when someone asks to open the PO, and from the same cache the
- * PO list uses, instead of on every enquiry screen load.
- */
-export function useFindPurchaseOrderForEnquiry() {
-  const queryClient = useQueryClient()
-  return async (enquiryId: string): Promise<string | undefined> => {
-    const orders = await queryClient.fetchQuery({
-      queryKey: ['purchase-orders'],
-      queryFn: async () => (await listPurchaseOrders()).data,
-    })
-    return orders.map(toPurchaseOrder).find(po => po.purchaseEnquiryId === enquiryId)?.id
   }
 }
 
@@ -270,17 +245,58 @@ function toPurchaseOrderItemRow(api: ApiPurchaseOrderItemRow): PurchaseOrderItem
 }
 
 // Item-wise (one row per PO line) listing — server-side paginated.
-export function usePurchaseOrderItems(params: PurchaseOrderItemListParams = {}) {
+export function usePurchaseOrderItems(params: PurchaseOrderItemListParams = {}, enabled = true) {
   const query = useQuery({
     queryKey: ['purchase-orders', 'items', params],
     queryFn: () => listPurchaseOrderItems(params),
     placeholderData: keepPreviousData,
+    enabled,
   })
   return {
     data: (query.data?.data ?? []).map(toPurchaseOrderItemRow),
     meta: query.data?.meta,
     isLoading: query.isLoading,
     isFetching: query.isFetching,
+  }
+}
+
+/** The GRN forms' PO picker: POs with something left to receive, narrowed to the
+ *  supplier and searched (PO no., item code/name) on ERP-BE, with "Load more".
+ *  The listing is one row per PO line, so lines fold into one option per PO. */
+export function usePendingPoOptions(supplierId: string | undefined) {
+  // 200 lines a page, as the picker always loaded.
+  const lookup = useSearchLookup({}, 200)
+  // ERP-BE's search matches PO no. and item, not the supplier. Before a supplier
+  // is picked, typing a supplier's name has to keep narrowing the loaded POs, so
+  // the text is matched here instead; once one is picked, ERP-BE searches.
+  const serverSearch = !!supplierId
+  const {
+    data: lines,
+    meta,
+    isFetching,
+  } = usePurchaseOrderItems({
+    pendingOnly: true,
+    supplierId,
+    perPage: lookup.perPage,
+    search: serverSearch ? lookup.search : undefined,
+  })
+  const options = [...new Map(lines.map(line => [line.purchaseOrderId, line])).values()].map(
+    line => ({
+      label: `${line.poNumber} — ${line.supplierName ?? ''}`,
+      value: line.purchaseOrderId,
+    }),
+  )
+  return {
+    options,
+    select: lookup.select(options, meta?.total, isFetching),
+    /** Pass as the Select's filterOption: off while ERP-BE searches, the label
+     *  match otherwise. */
+    filterOption: serverSearch
+      ? false
+      : (input: string, option?: { label?: string }) =>
+          String(option?.label ?? '')
+            .toLowerCase()
+            .includes(input.toLowerCase()),
   }
 }
 

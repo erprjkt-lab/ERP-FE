@@ -28,7 +28,7 @@ import { useSuppliers } from '@/modules/masters/hooks/useSuppliers'
 import type { MaterialGrade } from '@/types/masters'
 import type { GrnItemInput } from '../hooks/usePurchaseGrns'
 import { useCreateGrn } from '../hooks/usePurchaseGrns'
-import { usePurchaseOrder, usePurchaseOrderItems } from '../hooks/usePurchaseOrders'
+import { usePendingPoOptions, usePurchaseOrder } from '../hooks/usePurchaseOrders'
 import { getErrorMessage } from '@/api/client'
 import { usePagedLookup } from '@/hooks/usePagedLookup'
 import type { LookupSelectProps } from '@/hooks/usePagedLookup'
@@ -76,20 +76,13 @@ export const PurchaseGrnForm: FC = () => {
 
   const supplierOptions = (suppliers ?? []).map(s => ({ label: s.name, value: s.id }))
 
-  // Only POs with something still to receive, narrowed to the supplier on
-  // ERP-BE (pending_only + supplier_id on the PO-line listing) — not the newest
-  // 100 POs of any status, which hid older open POs and listed received ones.
-  const { data: pendingPoLines } = usePurchaseOrderItems({
-    pendingOnly: true,
-    supplierId,
-    perPage: 200,
-  })
-  const poOptions = [
-    ...new Map(pendingPoLines.map(line => [line.purchaseOrderId, line])).values(),
-  ].map(line => ({
-    label: `${line.poNumber} — ${line.supplierName ?? ''}`,
-    value: line.purchaseOrderId,
-  }))
+  // Only POs with something still to receive, narrowed to the supplier and
+  // searched on ERP-BE (pending_only + supplier_id on the PO-line listing).
+  const {
+    options: poOptions,
+    select: poSelect,
+    filterOption: poFilterOption,
+  } = usePendingPoOptions(supplierId)
 
   const poItemOptions = (selectedPo?.items ?? []).map(item => ({
     label: `${item.itemName ?? item.itemId} — Ordered: ${item.orderedQty} ${item.uomName ?? ''}`,
@@ -270,14 +263,11 @@ export const PurchaseGrnForm: FC = () => {
                               setSelectedPoId(v)
                               setSelectedPoItemIds([])
                             }}
+                            {...poSelect}
                             options={poOptions}
                             showSearch
                             allowClear
-                            filterOption={(input, option) =>
-                              String(option?.label ?? '')
-                                .toLowerCase()
-                                .includes(input.toLowerCase())
-                            }
+                            filterOption={poFilterOption}
                             style={{ width: '100%' }}
                           />
                         </div>

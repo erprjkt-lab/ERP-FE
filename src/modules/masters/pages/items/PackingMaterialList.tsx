@@ -3,6 +3,7 @@ import type { FC } from 'react'
 import { useState } from 'react'
 import { SimpleMasterList } from '@/components/erp/SimpleMasterList'
 import { useServerPagination } from '@/hooks/useServerPagination'
+import { savedLabels, usePagedLookup } from '@/hooks/usePagedLookup'
 import { FormField } from '@/components/ui/FormField'
 import type { PackingMaterial } from '@/types/masters'
 import { useItemCategories } from '../../hooks/useItemCategories'
@@ -15,16 +16,28 @@ import {
 import { useUoms } from '../../hooks/useUoms'
 
 export const PackingMaterialList: FC = () => {
-  const { page, pageSize, paginationProps } = useServerPagination(20)
-  const { data: packingMaterials = [], meta, isLoading } = usePackingMaterials(page, pageSize)
+  const [search, setSearch] = useState('')
+  const { page, pageSize, paginationProps } = useServerPagination(20, search)
+  const {
+    data: packingMaterials = [],
+    meta,
+    isLoading,
+  } = usePackingMaterials(page, pageSize, search || undefined)
   const { mutateAsync: createPackingMaterial } = useCreatePackingMaterial()
   const { mutateAsync: updatePackingMaterial } = useUpdatePackingMaterial()
   const { mutateAsync: deletePackingMaterial } = useDeletePackingMaterial()
   // The form's dropdown lists load the first time the drawer opens, not with
   // the page: most visits only read the table.
   const [formOpened, setFormOpened] = useState(false)
-  const { data: categories = [], isLoading: loadingCategories } = useItemCategories(1, 200, {
+  // Searched and widened with "Load more" on ERP-BE; the row being edited is on
+  // this page, so its category's name is known even past the first page.
+  const {
+    data: categories,
+    select: categoriesSelect,
+    isLoading: loadingCategories,
+  } = usePagedLookup(useItemCategories, {
     enabled: formOpened,
+    saved: savedLabels(packingMaterials.map(r => [r.categoryId, r.category])),
   })
   const { data: uoms = [], isLoading: loadingUoms } = useUoms(1, 200, { enabled: formOpened })
   const lookupsLoading = loadingCategories || loadingUoms
@@ -42,6 +55,8 @@ export const PackingMaterialList: FC = () => {
       data={packingMaterials}
       loading={isLoading}
       pagination={paginationProps(meta?.total)}
+      onSearch={setSearch}
+      searchPlaceholder="Search by code or name..."
       onOpen={() => setFormOpened(true)}
       columns={[
         { title: 'Code', dataIndex: 'code', key: 'code', width: 110 },
@@ -64,6 +79,7 @@ export const PackingMaterialList: FC = () => {
               label="Category"
               name="categoryId"
               fieldType="select"
+              {...categoriesSelect}
               options={categoryOptions}
               rules={[{ required: true, message: 'Category is required' }]}
             />

@@ -529,3 +529,83 @@ export interface ApiPurchaseEnquiryItemRow {
   purchase_order_id?: number | null
   purchase_order_number?: string | null
 }
+
+// ---------- Purchase Invoice — GET/POST /purchase-invoices, /purchase-invoices/from-grn ----------
+// Vendor AP bill. Never moves stock (that happened at GRN QC-accept); a GRN-linked
+// line reserves billed_qty on its grn_item, bounded by accepted_qty.
+
+export interface ApiPurchaseInvoiceItem {
+  id: number
+  grn_item_id: number | null
+  item_id: number
+  item_code?: string | null
+  item_name?: string | null
+  uom_id: number
+  uom_name?: string | null
+  qty: number | string
+  rate: number | string
+  /** Set only when the billed rate overrides the GRN line's rate. */
+  grn_rate: number | string | null
+  discount_percent: number | string | null
+  discount_amount: number | string | null
+  tax_percent: number | string | null
+  tax_amount: number | string | null
+  line_total: number | string
+  item_remark: string | null
+}
+
+export interface ApiPurchaseInvoice {
+  id: number
+  invoice_number: string
+  supplier_id: number
+  supplier_name?: string | null
+  supplier_invoice_no: string | null
+  supplier_invoice_date: string | null
+  invoice_date: string | null
+  taxable_amount: number | string | null
+  tax_amount: number | string | null
+  net_amount: number | string | null
+  status: string
+  remarks: string | null
+  items?: ApiPurchaseInvoiceItem[]
+  created_at: string | null
+  created_by: number | null
+  updated_by: number | null
+}
+
+interface PurchaseInvoiceHeaderPayload {
+  supplier_invoice_no?: string | null
+  supplier_invoice_date?: string | null
+  remarks?: string | null
+}
+
+export interface PurchaseInvoiceItemPayload {
+  item_id: number
+  uom_id: number
+  qty: number
+  rate: number
+  discount_percent?: number | null
+  tax_percent?: number | null
+  item_remark?: string | null
+}
+
+export interface PurchaseInvoicePayload extends PurchaseInvoiceHeaderPayload {
+  supplier_id: number
+  invoice_date: string
+  items: PurchaseInvoiceItemPayload[]
+}
+
+export interface PurchaseInvoiceFromGrnItemPayload {
+  grn_item_id: number
+  qty: number
+  /** Omit to bill at the GRN line's rate. */
+  rate?: number | null
+  discount_percent?: number | null
+  tax_percent?: number | null
+  item_remark?: string | null
+}
+
+export interface PurchaseInvoiceFromGrnPayload extends PurchaseInvoiceHeaderPayload {
+  invoice_date?: string | null
+  items: PurchaseInvoiceFromGrnItemPayload[]
+}

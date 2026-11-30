@@ -1,4 +1,5 @@
 import type { FC } from 'react'
+import { useState } from 'react'
 import { useServerPagination } from '@/hooks/useServerPagination'
 import { SimpleMasterList } from '@/components/erp/SimpleMasterList'
 import { FormField } from '@/components/ui/FormField'
@@ -13,8 +14,13 @@ import {
 } from '../hooks/useMaterialGrades'
 
 export const MaterialGradeList: FC = () => {
-  const { page, pageSize, paginationProps } = useServerPagination()
-  const { data: materialGrades = [], meta, isLoading } = useMaterialGradeList(page, pageSize)
+  const [search, setSearch] = useState('')
+  const { page, pageSize, paginationProps } = useServerPagination(20, search)
+  const {
+    data: materialGrades = [],
+    meta,
+    isLoading,
+  } = useMaterialGradeList(page, pageSize, search || undefined)
   const { mutateAsync: createMaterialGrade } = useCreateMaterialGrade()
   const { mutateAsync: updateMaterialGrade } = useUpdateMaterialGrade()
   const { mutateAsync: deleteMaterialGrade } = useDeleteMaterialGrade()
@@ -29,6 +35,8 @@ export const MaterialGradeList: FC = () => {
       modalWidth={640}
       data={materialGrades}
       pagination={paginationProps(meta?.total)}
+      onSearch={setSearch}
+      searchPlaceholder="Search by grade..."
       loading={isLoading}
       columns={[
         { title: 'Grade Name', dataIndex: 'materialGrade', key: 'materialGrade' },

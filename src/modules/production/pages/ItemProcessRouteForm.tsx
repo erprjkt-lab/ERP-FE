@@ -8,6 +8,7 @@ import type { FC } from 'react'
 import { useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { usePagePermission } from '@/hooks/usePagePermission'
+import { useModulePermission } from '@/store/permissionStore'
 import { FormField } from '@/components/ui/FormField'
 import { FormSection } from '@/components/ui/FormSection'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -114,7 +115,11 @@ export const ItemProcessRouteForm: FC = () => {
   // ERP-BE registers no rbac module for ItemProcessRouteController, so the
   // closest governed owner of an item's production definition — item-bom, which
   // also backs this screen's route — gates the save. Flagged as a BE gap.
-  const { canWrite: canSave } = usePagePermission()
+  // ERP-BE saves a route for either `write item-process-routes` or
+  // `write item-bom` (this page's route module), so either one shows Save.
+  const { canWrite: canWriteBom } = usePagePermission()
+  const { canWrite: canWriteRoutes } = useModulePermission('item-process-routes')
+  const canSave = canWriteBom || canWriteRoutes
   const { message } = App.useApp()
   const [form] = Form.useForm<{ steps: StepFormValue[] }>()
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))

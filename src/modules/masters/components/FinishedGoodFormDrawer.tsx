@@ -50,7 +50,7 @@ const FinishedGoodFormDrawerInner: FC<FinishedGoodFormDrawerProps> = ({
       [finishedGood?.alternateUomId, finishedGood?.alternateUom],
     ]),
   })
-  const { hsnCodeOptions, onValuesChange: autofillGst } = useHsnGstAutofill(form)
+  const { hsnCodeOptions, hsnSelect, onValuesChange: autofillGst } = useHsnGstAutofill(form)
   const { data: materialGrades, select: materialGradesSelect } = usePagedLookup(useMaterialGrades, {
     saved: savedLabels([[finishedGood?.materialGradeId, finishedGood?.materialGrade]]),
   })
@@ -208,6 +208,7 @@ const FinishedGoodFormDrawerInner: FC<FinishedGoodFormDrawerProps> = ({
               label="HSN Code"
               name="hsnCode"
               fieldType="select"
+              {...hsnSelect}
               options={hsnCodeOptions}
             />
             <FormField label="GST %" name="gstPercent" fieldType="number" />

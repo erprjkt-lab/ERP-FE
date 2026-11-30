@@ -4,7 +4,6 @@ import {
   createGrn,
   getGrn,
   listGrnItems,
-  listGrns,
   saveGrnItemQc,
   updateGrn,
 } from '@/api/purchaseGrns'
@@ -89,14 +88,6 @@ function toGrn(api: ApiGrn): Grn {
     createdAt: api.created_at ?? '',
     updatedAt: api.updated_at ?? api.created_at ?? '',
   }
-}
-
-export function useGrns() {
-  const query = useQuery({
-    queryKey: ['grns'],
-    queryFn: async () => (await listGrns()).data,
-  })
-  return { data: (query.data ?? []).map(toGrn), isLoading: query.isLoading }
 }
 
 export function useGrn(id: string | undefined) {
@@ -188,6 +179,9 @@ export function useCancelGrn() {
       queryClient.invalidateQueries({ queryKey: ['grns'] })
       queryClient.invalidateQueries({ queryKey: ['grns', id] })
       queryClient.invalidateQueries({ queryKey: ['purchase-orders'] })
+      // Cancelling reverses any stock the GRN's QC posted.
+      queryClient.invalidateQueries({ queryKey: ['stock-balance'] })
+      queryClient.invalidateQueries({ queryKey: ['stock-ledger'] })
     },
   })
 }
@@ -206,6 +200,9 @@ export function useSaveGrnItemQc() {
     onSuccess: (_result, variables) => {
       queryClient.invalidateQueries({ queryKey: ['grns'] })
       queryClient.invalidateQueries({ queryKey: ['grns', variables.grnId] })
+      // A QC accept posts the accepted qty to stock (ERP-BE stockIn).
+      queryClient.invalidateQueries({ queryKey: ['stock-balance'] })
+      queryClient.invalidateQueries({ queryKey: ['stock-ledger'] })
     },
   })
 }
@@ -241,11 +238,12 @@ function toGrnItemRow(api: ApiGrnItemRow): GrnItemRow {
 }
 
 // Item-wise (one row per GRN line) listing — server-side paginated.
-export function useGrnItems(params: GrnItemListParams = {}) {
+export function useGrnItems(params: GrnItemListParams = {}, enabled = true) {
   const query = useQuery({
     queryKey: ['grns', 'items', params],
     queryFn: () => listGrnItems(params),
     placeholderData: keepPreviousData,
+    enabled,
   })
   return {
     data: (query.data?.data ?? []).map(toGrnItemRow),

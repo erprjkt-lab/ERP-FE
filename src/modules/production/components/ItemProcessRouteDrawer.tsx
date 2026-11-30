@@ -112,10 +112,11 @@ const ItemProcessRouteDrawerInner: FC<ItemProcessRouteDrawerProps> = ({
   itemId,
 }) => {
   const { message } = App.useApp()
-  // ERP-BE registers no rbac module for ItemProcessRouteController, so the
-  // closest governed owner of an item's production definition — item-bom, which
-  // also backs this screen's route — gates the save. Flagged as a BE gap.
-  const { canWrite: canSave } = useModulePermission('item-bom')
+  // ERP-BE saves a route for either `write item-process-routes` or
+  // `write item-bom` (ItemProcessRouteController), so either one shows Save.
+  const { canWrite: canWriteBom } = useModulePermission('item-bom')
+  const { canWrite: canWriteRoutes } = useModulePermission('item-process-routes')
+  const canSave = canWriteBom || canWriteRoutes
   const [form] = Form.useForm<{ steps: StepFormValue[] }>()
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
 

@@ -4,6 +4,7 @@ import type { FC } from 'react'
 import { useState } from 'react'
 import { SimpleMasterList } from '@/components/erp/SimpleMasterList'
 import { useServerPagination } from '@/hooks/useServerPagination'
+import { usePagedLookup } from '@/hooks/usePagedLookup'
 import { FormField } from '@/components/ui/FormField'
 import { useLocations } from '@/modules/inventory/hooks/useLocations'
 import type { Machine } from '@/types/masters'
@@ -17,17 +18,25 @@ import {
 const DATE_FORMAT = 'YYYY-MM-DD'
 
 export const MachineList: FC = () => {
-  const { page, pageSize, paginationProps } = useServerPagination(20)
-  const { data: machines = [], meta, isLoading } = useMachines(page, pageSize)
+  const [search, setSearch] = useState('')
+  const { page, pageSize, paginationProps } = useServerPagination(20, search)
+  const {
+    data: machines = [],
+    meta,
+    isLoading,
+  } = useMachines(page, pageSize, { search: search || undefined })
   const { mutateAsync: createMachine } = useCreateMachine()
   const { mutateAsync: updateMachine } = useUpdateMachine()
   const { mutateAsync: deleteMachine } = useDeleteMachine()
   // The form's dropdown lists load the first time the drawer opens, not with
   // the page: most visits only read the table.
   const [formOpened, setFormOpened] = useState(false)
-  const { data: locations, isLoading: lookupsLoading } = useLocations(1, 100, {
-    enabled: formOpened,
-  })
+  // Searched and widened with "Load more" on ERP-BE.
+  const {
+    data: locations,
+    select: locationsSelect,
+    isLoading: lookupsLoading,
+  } = usePagedLookup(useLocations, { enabled: formOpened })
   // machine_location is a free-text column on item_master, so the option value
   // is the location name rather than its id.
   const locationOptions = locations.map(l => ({ label: `${l.code} — ${l.name}`, value: l.name }))
@@ -43,6 +52,8 @@ export const MachineList: FC = () => {
       data={machines}
       loading={isLoading}
       pagination={paginationProps(meta?.total)}
+      onSearch={setSearch}
+      searchPlaceholder="Search by code or name..."
       onOpen={() => setFormOpened(true)}
       columns={[
         { title: 'Code', dataIndex: 'code', key: 'code', width: 110 },
@@ -87,6 +98,7 @@ export const MachineList: FC = () => {
               label="Machine Location"
               name="machineLocation"
               fieldType="select"
+              {...locationsSelect}
               options={locationOptions}
             />
             <FormField label="Price" name="price" fieldType="number" />

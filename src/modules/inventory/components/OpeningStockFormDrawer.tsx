@@ -145,10 +145,21 @@ const OpeningStockFormDrawerInner: FC<OpeningStockFormDrawerProps> = ({ open, on
                     paddingBottom: 4,
                   }}
                 >
-                  <div style={{ minWidth: 880 }}>
+                  <div style={{ minWidth: 1000 }}>
                     <ItemGridHeader
-                      template={'minmax(230px, 2.2fr) minmax(140px, 1.4fr) 1fr 1fr 90px 90px 32px'}
-                      labels={['Item', 'Location', 'Batch No', 'Heat No', 'Qty', 'Rate', '']}
+                      template={
+                        'minmax(230px, 2.2fr) minmax(140px, 1.4fr) 1fr 1fr 1fr 90px 90px 32px'
+                      }
+                      labels={[
+                        'Item',
+                        'Location',
+                        'Batch No',
+                        'Heat No',
+                        'Serial No',
+                        'Qty',
+                        'Rate',
+                        '',
+                      ]}
                     />
                     {fields.map(field => (
                       <OpeningStockItemRow
@@ -214,7 +225,7 @@ const OpeningStockItemRow: FC<OpeningStockItemRowProps> = ({
       className="erp-item-grid"
       style={{
         display: 'grid',
-        gridTemplateColumns: 'minmax(230px, 2.2fr) minmax(140px, 1.4fr) 1fr 1fr 90px 90px 32px',
+        gridTemplateColumns: 'minmax(230px, 2.2fr) minmax(140px, 1.4fr) 1fr 1fr 1fr 90px 90px 32px',
         gap: '0 8px',
         alignItems: 'start',
       }}
@@ -259,6 +270,16 @@ const OpeningStockItemRow: FC<OpeningStockItemRowProps> = ({
         }
       >
         <Input placeholder={selectedItem?.heatTracking ? 'Heat No (required)' : 'Heat No'} />
+      </Form.Item>
+      <Form.Item
+        name={[field.name, 'serialNo']}
+        rules={
+          selectedItem?.serialTracking
+            ? [{ required: true, message: 'Serial no. required for this item' }]
+            : []
+        }
+      >
+        <Input placeholder={selectedItem?.serialTracking ? 'Serial No (required)' : 'Serial No'} />
       </Form.Item>
       <Form.Item name={[field.name, 'qty']} rules={[{ required: true, message: 'Required' }]}>
         <InputNumber

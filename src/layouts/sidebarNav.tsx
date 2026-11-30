@@ -83,6 +83,7 @@ export const MODULE_PAGES: Record<string, { path: string; label: string }[]> = {
   'purchase-enquiries': [{ path: '/purchase/enquiries', label: 'Purchase Enquiries' }],
   'purchase-orders': [{ path: '/purchase/orders', label: 'Purchase Orders' }],
   grn: [{ path: '/purchase/grn', label: 'Goods Receipt Notes' }],
+  'purchase-invoices': [{ path: '/purchase/invoices', label: 'Purchase Invoices' }],
 
   'sales-enquiries': [{ path: '/sales/enquiries', label: 'Sales Enquiries' }],
   'sales-quotations': [{ path: '/sales/quotations', label: 'Sales Quotations' }],

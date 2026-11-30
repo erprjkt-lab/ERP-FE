@@ -10,17 +10,6 @@ import type {
   QcResultPayload,
 } from '@/types/api/procurement'
 
-export interface ListGrnsQuery {
-  status?: number
-  supplier_id?: number
-  from_date?: string
-  to_date?: string
-}
-
-export function listGrns(query: ListGrnsQuery = {}): Promise<PaginatedEnvelope<ApiGrn>> {
-  return apiRequest('/api/v1/grn', { query: { ...query, per_page: 100 } })
-}
-
 export function getGrn(id: number): Promise<ApiEnvelope<ApiGrn>> {
   return apiRequest(`/api/v1/grn/${id}`)
 }
@@ -48,7 +37,7 @@ export function saveGrnItemQc(
 }
 
 // Flat one-row-per-GRN-line listing (joined with GRN, supplier, PO, item and location).
-export type GrnItemListParams = ItemListParams & { itemType?: number }
+export type GrnItemListParams = ItemListParams & { itemType?: number; supplierId?: string }
 
 export function listGrnItems(
   params: GrnItemListParams = {},
@@ -60,6 +49,7 @@ export function listGrnItems(
       per_page: params.perPage ?? 20,
       ...(params.status ? { line_status: params.status } : {}),
       ...(params.itemType ? { item_type: params.itemType } : {}),
+      ...(params.supplierId ? { supplier_id: params.supplierId } : {}),
       ...(params.search ? { search: params.search } : {}),
     },
   })

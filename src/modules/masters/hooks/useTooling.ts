@@ -39,10 +39,10 @@ function toPayload(input: Partial<ToolingInput>): ToolingPayload {
  *  Dies/Blocks share the shape; only the endpoint and cache key differ. */
 function makeToolingHooks(api: typeof fixturesApi, key: string) {
   return {
-    useList(page = 1, perPage = 20) {
+    useList(page = 1, perPage = 20, search?: string) {
       const query = useQuery({
-        queryKey: [key, page, perPage],
-        queryFn: () => api.list(page, perPage),
+        queryKey: [key, page, perPage, search ?? ''],
+        queryFn: () => api.list(page, perPage, search),
         placeholderData: keepPreviousData,
       })
       return {

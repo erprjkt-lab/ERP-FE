@@ -7,6 +7,7 @@ import type { FC } from 'react'
 import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { DataTable } from '@/components/ui/DataTable'
+import { usePagedLookup } from '@/hooks/usePagedLookup'
 import type { ApiMonthlyAttendanceRow } from '@/types/api/hr'
 import { ATTENDANCE_STATUSES, ATTENDANCE_STATUS_BY_CODE } from '../constants'
 import { useMonthlyAttendance } from '../hooks/useAttendance'
@@ -65,7 +66,7 @@ export const AttendanceMonthlyGrid: FC = () => {
   const [departmentId, setDepartmentId] = useState<string>()
   const [employeeId, setEmployeeId] = useState<string>()
 
-  const { data: departments = [] } = useDepartments()
+  const { data: departments, select: departmentsSelect } = usePagedLookup(useDepartments)
   const { data: employees = [] } = useAllEmployees()
   const { data: report, isLoading } = useMonthlyAttendance({
     month: month.month() + 1,
@@ -165,6 +166,13 @@ export const AttendanceMonthlyGrid: FC = () => {
         />
         <Select
           placeholder="All departments"
+          {...departmentsSelect}
+          showSearch
+          filterOption={(input, option) =>
+            String(option?.label ?? '')
+              .toLowerCase()
+              .includes(input.toLowerCase())
+          }
           value={departmentId}
           onChange={setDepartmentId}
           options={departments.map(department => ({

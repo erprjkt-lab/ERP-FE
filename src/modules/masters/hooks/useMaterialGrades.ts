@@ -44,8 +44,8 @@ function toMaterialGrade(api: ApiMaterialGrade): MaterialGrade {
 // Mapped-to-FE-shape list for the Material Grade master screen, distinct from
 // the raw `useMaterialGrades()` above which dropdown consumers (Raw Material/
 // Finished Good forms etc.) already depend on for its ApiMaterialGrade shape.
-export function useMaterialGradeList(page = 1, perPage = 200) {
-  const { data: materialGrades, meta, isLoading } = useMaterialGrades(page, perPage)
+export function useMaterialGradeList(page = 1, perPage = 200, search?: string) {
+  const { data: materialGrades, meta, isLoading } = useMaterialGrades(page, perPage, { search })
   return { data: materialGrades.map(toMaterialGrade), meta, isLoading }
 }
 

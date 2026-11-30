@@ -45,14 +45,15 @@ function toItemCategory(api: ApiItemCategory, byId: Map<number, ApiItemCategory>
 // Mapped-to-FE-shape list for the Item Category master screen, distinct from
 // the raw `useItemCategories()` above which dropdown consumers (Raw Material/
 // Finished Good forms etc.) already depend on for its ApiItemCategory shape.
-/** Deliberately unpaged: each row shows its parent's *name*, resolved from the
- *  rows in hand (ERP-BE's ItemCategoryResource returns parent_id only). Paging
- *  would blank the parent of any category whose parent sits on another page.
- *  Page it once that resource carries parent_name. */
-export function useItemCategoryList() {
-  const { data: categories, isLoading } = useItemCategories()
-  const byId = new Map(categories.map(c => [c.id, c]))
-  return { data: categories.map(c => toItemCategory(c, byId)), isLoading }
+/** One page of the master, searched (name, code) on ERP-BE. ItemCategoryResource
+ *  sends parent_id only, so parent names come from one wide lookup page.
+ *  ponytail: a parent past the first 200 categories shows blank; drop the lookup
+ *  once the resource sends parent_name. */
+export function useItemCategoryList(page = 1, perPage = 20, search?: string) {
+  const { data: categories, meta, isLoading } = useItemCategories(page, perPage, { search })
+  const { data: lookup } = useItemCategories()
+  const byId = new Map([...lookup, ...categories].map(c => [c.id, c]))
+  return { data: categories.map(c => toItemCategory(c, byId)), meta, isLoading }
 }
 
 export function useCreateItemCategory() {

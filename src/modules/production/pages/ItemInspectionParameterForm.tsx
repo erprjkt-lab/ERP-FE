@@ -4,10 +4,8 @@ import { useLocation, useParams } from 'react-router-dom'
 import { SimpleMasterList } from '@/components/erp/SimpleMasterList'
 import { FormField } from '@/components/ui/FormField'
 import { StatusBadge } from '@/components/ui/StatusBadge'
-import {
-  ITEM_LOOKUP_PAGE_SIZE,
-  useProcurementItems,
-} from '@/modules/procurement/hooks/useProcurementItems'
+import { useFinishedGood } from '@/modules/masters/hooks/useFinishedGoods'
+import { useRawMaterial } from '@/modules/masters/hooks/useRawMaterials'
 import type { InspectionParamType, InspectionParameter } from '@/types/production'
 import { MASTER_STATUS_OPTIONS } from '../constants'
 import {
@@ -47,11 +45,14 @@ export const ItemInspectionParameterForm: FC<ItemInspectionParameterFormProps> =
   const params = useParams()
   const itemId = itemIdProp ?? params.itemId
   const { pathname } = useLocation()
-  const { data: items } = useProcurementItems(false, true, ITEM_LOOKUP_PAGE_SIZE)
-  const item = items.find(i => i.id === itemId)
+  const isRawMaterial = pathname.startsWith('/masters/raw-materials')
+  // The one item, for the title — ERP-BE scopes each endpoint to its item type.
+  const { data: finishedGood } = useFinishedGood(isRawMaterial ? undefined : itemId)
+  const { data: rawMaterialItem } = useRawMaterial(isRawMaterial ? itemId : undefined)
+  const item = isRawMaterial ? rawMaterialItem : finishedGood
   const breadcrumbParent =
     breadcrumbParentProp ??
-    (pathname.startsWith('/masters/raw-materials')
+    (isRawMaterial
       ? { label: 'Raw Materials', href: '/masters/raw-materials' }
       : { label: 'BOM', href: '/production/bom' })
   const { data: parameters = [], isLoading } = useInspectionParameters(itemId)

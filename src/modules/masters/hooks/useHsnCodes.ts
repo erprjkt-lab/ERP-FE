@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { createHsnCode, deleteHsnCode, listHsnCodes, updateHsnCode } from '@/api/hsnCodes'
 import type { ApiHsnCode, CreateHsnCodePayload, UpdateHsnCodePayload } from '@/types/api/masters'
 import type { HsnCode } from '@/types/masters'
+import type { LookupOptions } from '@/hooks/usePagedLookup'
 
 function toHsnCode(api: ApiHsnCode): HsnCode {
   return {
@@ -21,10 +22,14 @@ function toHsnCode(api: ApiHsnCode): HsnCode {
 
 /** Defaults match the old single fetch, so the dropdowns that call this with no
  *  arguments are unaffected; the master page passes its own page/size. */
-export function useHsnCodes(page = 1, perPage = 200, enabled = true) {
+export function useHsnCodes(
+  page = 1,
+  perPage = 200,
+  { search, enabled = true }: LookupOptions = {},
+) {
   const query = useQuery({
-    queryKey: ['masters', 'hsnCodes', page, perPage],
-    queryFn: () => listHsnCodes(page, perPage),
+    queryKey: ['masters', 'hsnCodes', page, perPage, search ?? ''],
+    queryFn: () => listHsnCodes(page, perPage, search),
     placeholderData: keepPreviousData,
     enabled,
   })

@@ -5,6 +5,7 @@ import type {
   PurchaseEnquirySupplierStatus,
   PurchaseEnquiryStatus,
   PurchaseOrderStatus,
+  PurchaseInvoiceStatus,
   PurchaseRequisitionStatus,
   SupplierQuotationStatus,
 } from '@/types/procurement'
@@ -174,3 +175,15 @@ export const GRN_LINE_STATUS_BADGE: Record<GrnLineStatus, StatusBadgeStatus> = {
 /** GRN line statuses past the point where QC can still be recorded:
  *  2 = QC Done, 3 = Stock Posted, 4 = Cancelled. */
 export const QC_LOCKED_STATUSES = new Set([2, 3, 4])
+
+export const PURCHASE_INVOICE_STATUS_LABELS: Record<PurchaseInvoiceStatus, string> = {
+  DRAFT: 'Draft',
+  POSTED: 'Posted',
+  CANCELLED: 'Cancelled',
+}
+
+export const PURCHASE_INVOICE_STATUS_BADGE: Record<PurchaseInvoiceStatus, StatusBadgeStatus> = {
+  DRAFT: 'draft',
+  POSTED: 'fulfilled',
+  CANCELLED: 'cancelled',
+}
