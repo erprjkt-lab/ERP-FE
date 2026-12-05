@@ -27,8 +27,8 @@ import { PurchaseRequisitionFormDrawer } from '../components/PurchaseRequisition
 import { REQUISITION_STATUS_BADGE, REQUISITION_STATUS_LABELS } from '../constants'
 import type { RequisitionDisplayStatus } from '../constants'
 import {
-  hasEnquiryCreated,
   requisitionDisplayStatus,
+  usePurchaseRequisitionCounts,
   useApproveRequisition,
   useDeletePurchaseRequisition,
   usePurchaseRequisitions,
@@ -202,21 +202,29 @@ export const PurchaseRequisitionList: FC = () => {
   const [drawerState, setDrawerState] = useState<{ mode: 'add' } | { mode: 'edit'; id: string }>()
   const [createEnquiryFromPrId, setCreateEnquiryFromPrId] = useState<string>()
   const filters = useProcurementFilters('requisition')
-  // Requisition-number search runs on ERP-BE across every page. The status tabs
-  // stay on the page in hand: "Enquiry Created" is derived here (approved + an
-  // enquiry raised), not a status ERP-BE can filter on, and each tab shows a count.
+  // Requisition-number search, the status tabs (incl. "Enquiry Created", which
+  // ERP-BE decides) and their counts all run on ERP-BE across every page.
   const search = useDebouncedValue(filters.search.trim(), 300)
   // Date window, filtered on ERP-BE across every page.
   const [dates, setDates] = useState<DateRangeParams>({})
   const { page, pageSize, paginationProps } = useServerPagination(
     100,
-    `${search}|${dateRangeKey(dates)}`,
+    `${search}|${dateRangeKey(dates)}|${filters.status ?? ''}`,
   )
   const {
     data: requisitions,
     meta,
     isLoading,
-  } = usePurchaseRequisitions(page, pageSize, true, search || undefined, undefined, dates)
+  } = usePurchaseRequisitions(
+    page,
+    pageSize,
+    true,
+    search || undefined,
+    undefined,
+    dates,
+    filters.status ?? undefined,
+  )
+  const counts = usePurchaseRequisitionCounts(search || undefined, dates)
   const { mutateAsync: deleteRequisition } = useDeletePurchaseRequisition()
   const { mutateAsync: approve } = useApproveRequisition()
   const { mutateAsync: reject } = useRejectRequisition()
@@ -280,7 +288,7 @@ export const PurchaseRequisitionList: FC = () => {
     // the same data its "Enquiry Created" status is drawn from — so the check
     // reads the row rather than fetching the requisition again.
     onCreateEnquiry: record => {
-      if (hasEnquiryCreated(record)) {
+      if (requisitionDisplayStatus(record) === 'ENQUIRY_CREATED') {
         message.info(`An enquiry has already been created for ${record.requisitionNumber}`)
         return
       }
@@ -290,21 +298,11 @@ export const PurchaseRequisitionList: FC = () => {
 
   const columns = getColumns()
 
-  const searched = requisitions
-  const countByStatus = searched.reduce<Record<string, number>>((acc, pr) => {
-    const status = requisitionDisplayStatus(pr)
-    acc[status] = (acc[status] ?? 0) + 1
-    return acc
-  }, {})
-  const filtered = filters.status
-    ? searched.filter(pr => requisitionDisplayStatus(pr) === filters.status)
-    : searched
-
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <PageHeader
         title="Purchase Requisitions"
-        subtitle={`${filtered.length} of ${meta?.total ?? requisitions.length} requisitions`}
+        subtitle={`${requisitions.length} of ${meta?.total ?? requisitions.length} requisitions`}
         breadcrumbs={[{ label: 'Purchase', href: '/purchase' }, { label: 'Requisitions' }]}
         actions={
           canWrite ? (
@@ -335,10 +333,10 @@ export const PurchaseRequisitionList: FC = () => {
           activeKey={filters.status ?? 'ALL'}
           onChange={key => setFilter('requisition', 'status', key === 'ALL' ? null : key)}
           items={[
-            { key: 'ALL', label: `All (${searched.length})` },
+            { key: 'ALL', label: `All (${counts.all ?? 0})` },
             ...STATUS_TABS.map(status => ({
               key: status,
-              label: `${REQUISITION_STATUS_LABELS[status]} (${countByStatus[status] ?? 0})`,
+              label: `${REQUISITION_STATUS_LABELS[status]} (${counts[status.toLowerCase()] ?? 0})`,
             })),
           ]}
         />
@@ -352,7 +350,7 @@ export const PurchaseRequisitionList: FC = () => {
       >
         <DataTable<PurchaseRequisition>
           columns={columns}
-          dataSource={filtered}
+          dataSource={requisitions}
           rowKey="id"
           loading={isLoading}
           totalLabel="requisitions"

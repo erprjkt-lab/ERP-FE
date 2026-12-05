@@ -15,6 +15,8 @@ export interface SalesInvoiceListParams {
   perPage?: number
   status?: string | null
   partyId?: string | null
+  /** Matched on ERP-BE (invoice no., party name, …). */
+  search?: string
 }
 
 export function listSalesInvoices(
@@ -27,6 +29,7 @@ export function listSalesInvoices(
       ...(params.status ? { status: params.status } : {}),
       ...(params.partyId ? { party_id: params.partyId } : {}),
       ...dateRangeQuery(params),
+      ...(params.search ? { search: params.search } : {}),
     },
   })
 }

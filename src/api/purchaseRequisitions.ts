@@ -13,6 +13,8 @@ export function listPurchaseRequisitions(
   search?: string,
   status?: string,
   dates: DateRangeParams = {},
+  /** ERP-BE's display status (APPROVED excludes ENQUIRY_CREATED). */
+  displayStatus?: string,
 ): Promise<PaginatedEnvelope<ApiPurchaseRequisition>> {
   return apiRequest('/api/v1/purchase-requisitions', {
     query: {
@@ -20,8 +22,20 @@ export function listPurchaseRequisitions(
       per_page: perPage,
       ...(search ? { search } : {}),
       ...(status ? { status } : {}),
+      ...(displayStatus ? { display_status: displayStatus } : {}),
       ...dateRangeQuery(dates),
     },
+  })
+}
+
+/** Requisitions per display status (lowercase keys, e.g. `enquiry_created`,
+ *  plus `all`), using the same search and dates as the list. */
+export function getPurchaseRequisitionCounts(
+  search?: string,
+  dates: DateRangeParams = {},
+): Promise<ApiEnvelope<Record<string, number>>> {
+  return apiRequest('/api/v1/purchase-requisitions/counts', {
+    query: { ...(search ? { search } : {}), ...dateRangeQuery(dates) },
   })
 }
 

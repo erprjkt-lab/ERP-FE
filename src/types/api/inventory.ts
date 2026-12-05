@@ -71,6 +71,7 @@ export interface ApiStockAdjustmentItem {
   item?: ApiItemMaster
   batch_no: string | null
   heat_no: string | null
+  serial_no?: string | null
   system_qty: number
   physical_qty: number
   variance_qty: number
@@ -100,6 +101,7 @@ export interface StockAdjustmentItemPayload {
   item_id: number
   batch_no?: string | null
   heat_no?: string | null
+  serial_no?: string | null
   physical_qty: number
   remarks?: string | null
 }

@@ -37,7 +37,12 @@ export function saveGrnItemQc(
 }
 
 // Flat one-row-per-GRN-line listing (joined with GRN, supplier, PO, item and location).
-export type GrnItemListParams = ItemListParams & { itemType?: number; supplierId?: string }
+export type GrnItemListParams = ItemListParams & {
+  itemType?: number
+  supplierId?: string
+  /** Only lines with accepted qty still to bill (ERP-BE `pending_billing`). */
+  pendingBilling?: boolean
+}
 
 export function listGrnItems(
   params: GrnItemListParams = {},
@@ -51,6 +56,7 @@ export function listGrnItems(
       ...(params.itemType ? { item_type: params.itemType } : {}),
       ...(params.supplierId ? { supplier_id: params.supplierId } : {}),
       ...(params.search ? { search: params.search } : {}),
+      ...(params.pendingBilling ? { pending_billing: 1 } : {}),
     },
   })
 }

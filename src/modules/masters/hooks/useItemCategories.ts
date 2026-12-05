@@ -34,7 +34,7 @@ function toItemCategory(api: ApiItemCategory, byId: Map<number, ApiItemCategory>
     name: api.name,
     code: api.code ?? undefined,
     parentId: api.parent_id ? String(api.parent_id) : null,
-    parentName: api.parent_id ? byId.get(api.parent_id)?.name : undefined,
+    parentName: api.parent_id ? (api.parent_name ?? byId.get(api.parent_id)?.name) : undefined,
     isFinal: api.is_final,
     status: api.status === 0 ? 'inactive' : 'active',
     createdAt: api.created_at ?? '',
@@ -45,13 +45,14 @@ function toItemCategory(api: ApiItemCategory, byId: Map<number, ApiItemCategory>
 // Mapped-to-FE-shape list for the Item Category master screen, distinct from
 // the raw `useItemCategories()` above which dropdown consumers (Raw Material/
 // Finished Good forms etc.) already depend on for its ApiItemCategory shape.
-/** One page of the master, searched (name, code) on ERP-BE. ItemCategoryResource
- *  sends parent_id only, so parent names come from one wide lookup page.
- *  ponytail: a parent past the first 200 categories shows blank; drop the lookup
- *  once the resource sends parent_name. */
+/** One page of the master, searched (name, code) on ERP-BE, which sends each
+ *  row's parent_name. The wide lookup page is fetched only to fill it in from a
+ *  server too old to send it. */
 export function useItemCategoryList(page = 1, perPage = 20, search?: string) {
   const { data: categories, meta, isLoading } = useItemCategories(page, perPage, { search })
-  const { data: lookup } = useItemCategories()
+  const { data: lookup } = useItemCategories(1, 200, {
+    enabled: categories.some(c => c.parent_id && c.parent_name === undefined),
+  })
   const byId = new Map([...lookup, ...categories].map(c => [c.id, c]))
   return { data: categories.map(c => toItemCategory(c, byId)), meta, isLoading }
 }

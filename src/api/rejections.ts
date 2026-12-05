@@ -1,6 +1,7 @@
 import { apiRequest } from '@/api/client'
 import type { ApiEnvelope, PaginatedEnvelope } from '@/types/api'
 import type {
+  ApiPendingRejectionGroup,
   ApiRejection,
   ApiRejectionReason,
   ApiRejectionReview,
@@ -12,8 +13,30 @@ export function listRejectionsForJobCard(jobCardId: number): Promise<ApiEnvelope
   return apiRequest(`/api/v1/job-cards/${jobCardId}/rejections`)
 }
 
-export function listPendingRejections(): Promise<ApiEnvelope<ApiRejection[]>> {
-  return apiRequest('/api/v1/rejections/pending')
+/** Paged on ERP-BE; `search` matches job card no., item and process. */
+export function listPendingRejections(
+  params: { page?: number; perPage?: number; search?: string } = {},
+): Promise<PaginatedEnvelope<ApiRejection>> {
+  return apiRequest('/api/v1/rejections/pending', {
+    query: {
+      page: params.page ?? 1,
+      per_page: params.perPage ?? 20,
+      ...(params.search ? { search: params.search } : {}),
+    },
+  })
+}
+
+/** Pending rejections grouped by job card, paged by job card; same `search` as above. */
+export function listPendingRejectionGroups(
+  params: { page?: number; perPage?: number; search?: string } = {},
+): Promise<PaginatedEnvelope<ApiPendingRejectionGroup>> {
+  return apiRequest('/api/v1/rejections/pending-by-job-card', {
+    query: {
+      page: params.page ?? 1,
+      per_page: params.perPage ?? 20,
+      ...(params.search ? { search: params.search } : {}),
+    },
+  })
 }
 
 export function listRejectionReviews(

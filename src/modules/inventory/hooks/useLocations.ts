@@ -27,6 +27,7 @@ function toStoreLocation(api: ApiLocation): StoreLocation {
     code: api.code,
     name: api.name,
     parentLocationId: api.parent_location_id ? String(api.parent_location_id) : null,
+    parentName: api.parent_name ?? undefined,
     locationType: api.location_type,
     isActive: api.is_active,
     isSystem: api.location_type > 0,
@@ -37,11 +38,11 @@ function toStoreLocation(api: ApiLocation): StoreLocation {
 export function useLocations(
   page = 1,
   perPage = 100,
-  { search, enabled = true }: LookupOptions = {},
+  { search, enabled = true, activeOnly = false }: LookupOptions & { activeOnly?: boolean } = {},
 ) {
   const query = useQuery({
-    queryKey: ['locations', page, perPage, search ?? ''],
-    queryFn: () => listLocations(page, perPage, search),
+    queryKey: ['locations', page, perPage, search ?? '', activeOnly],
+    queryFn: () => listLocations(page, perPage, search, activeOnly),
     enabled,
   })
   return {
@@ -50,6 +51,12 @@ export function useLocations(
     isLoading: query.isLoading,
     isFetching: query.isFetching,
   }
+}
+
+/** Active locations only, filtered on ERP-BE — for pickers where a deactivated
+ *  location must not be chosen. */
+export function useActiveLocations(page = 1, perPage = 100, options: LookupOptions = {}) {
+  return useLocations(page, perPage, { ...options, activeOnly: true })
 }
 
 /** The same rows as useLocations(), shaped for the Store Location master screen. */

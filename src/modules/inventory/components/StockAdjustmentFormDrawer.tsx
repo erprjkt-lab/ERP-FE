@@ -107,7 +107,7 @@ const StockAdjustmentFormDrawerInner: FC<StockAdjustmentFormDrawerProps> = ({
         locationId: existing?.locationId ?? '',
         batchNo: item.batchNo ?? 'GENERAL',
         heatNo: item.heatNo ?? 'NA',
-        serialNo: 'NA',
+        serialNo: item.serialNo ?? 'NA',
       })
       quantities[item.itemId] = { ...quantities[item.itemId], [key]: item.physicalQty }
     }
@@ -151,13 +151,14 @@ const StockAdjustmentFormDrawerInner: FC<StockAdjustmentFormDrawerProps> = ({
     for (const itemId of countedItems) {
       const item = items.find(i => i.id === itemId)
       for (const [key, physicalQty] of Object.entries(qtyByItem[itemId] ?? {})) {
-        const { batchNo, heatNo } = parseLotKey(key)
+        const { batchNo, heatNo, serialNo } = parseLotKey(key)
         itemRows.push({
           itemId,
           itemCode: item?.code,
           itemName: item?.name,
           batchNo,
           heatNo,
+          serialNo,
           physicalQty,
           remarks: undefined,
         })

@@ -69,18 +69,31 @@ export function useChallansForJobCard(jobCardId: string | undefined) {
  *  The Outsource list widens `limit` with "Load older challans" rather than
  *  cutting off silently. ERP-BE returns each challan once, however many job
  *  cards its items span. */
+/** One page of challans, filtered, searched and paged on ERP-BE. */
 export function useChallanList(
   status: number | undefined,
-  limit: number,
+  page: number,
+  perPage: number,
   dates: DateRangeParams = {},
   /** Challan no., vendor, job card no. or process — matched on ERP-BE. */
   search?: string,
+  enabled = true,
 ) {
   const queryClient = useQueryClient()
   const query = useQuery({
-    queryKey: ['production', 'challans', 'list', status ?? 'all', limit, dates, search ?? ''],
-    queryFn: () => listChallans({ perPage: limit, status, search, ...dates }),
+    queryKey: [
+      'production',
+      'challans',
+      'list',
+      status ?? 'all',
+      page,
+      perPage,
+      dates,
+      search ?? '',
+    ],
+    queryFn: () => listChallans({ page, perPage, status, search, ...dates }),
     placeholderData: keepPreviousData,
+    enabled,
     // Shared screen: pick up other users' changes every minute while the tab is
     // visible (react-query pauses the interval for hidden tabs).
     refetchInterval: 60_000,

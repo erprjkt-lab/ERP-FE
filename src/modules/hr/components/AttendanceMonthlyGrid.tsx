@@ -4,7 +4,7 @@ import type { TableColumnsType } from 'antd'
 import dayjs from 'dayjs'
 import type { Dayjs } from 'dayjs'
 import type { FC } from 'react'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { DataTable } from '@/components/ui/DataTable'
 import { usePagedLookup } from '@/hooks/usePagedLookup'
@@ -12,7 +12,7 @@ import type { ApiMonthlyAttendanceRow } from '@/types/api/hr'
 import { ATTENDANCE_STATUSES, ATTENDANCE_STATUS_BY_CODE } from '../constants'
 import { useMonthlyAttendance } from '../hooks/useAttendance'
 import { useDepartments } from '../hooks/useDepartments'
-import { useAllEmployees } from '../hooks/useEmployees'
+import { useEmployees } from '../hooks/useEmployees'
 
 /** One day cell: the status letter in its colour, or the dotted placeholder that
  *  says nobody marked this employee that day (ERP-BE sends '' for those — there
@@ -67,7 +67,7 @@ export const AttendanceMonthlyGrid: FC = () => {
   const [employeeId, setEmployeeId] = useState<string>()
 
   const { data: departments, select: departmentsSelect } = usePagedLookup(useDepartments)
-  const { data: employees = [] } = useAllEmployees()
+  const { data: employees, select: employeesSelect } = usePagedLookup(useEmployees)
   const { data: report, isLoading } = useMonthlyAttendance({
     month: month.month() + 1,
     year: month.year(),
@@ -75,22 +75,13 @@ export const AttendanceMonthlyGrid: FC = () => {
     ...(employeeId ? { employee_id: Number(employeeId) } : {}),
   })
 
-  // The report sends `employee_name`, which is nullable on ERP-BE and empty for
-  // plenty of real rows — the employee list is the one place that already falls
-  // back to the login name, and it carries the department too, so both the name
-  // and the line under it are read from there.
-  const employeeById = useMemo(
-    () => new Map(employees.map(employee => [employee.id, employee])),
-    [employees],
-  )
-
   const daysInMonth = report?.days_in_month ?? month.daysInMonth()
   const rows = report?.employees ?? []
 
+  // ERP-BE sends the display name (falling back to the login name) and the
+  // department with each row, so no employee list is loaded to fill them in.
   const nameFor = (row: ApiMonthlyAttendanceRow) =>
-    employeeById.get(String(row.employee_id))?.fullName ||
-    row.employee_name ||
-    `Employee #${row.employee_id}`
+    row.employee_name || `Employee #${row.employee_id}`
 
   const handleExport = () => {
     const blob = new Blob([toCsv(rows, daysInMonth, nameFor)], { type: 'text/csv;charset=utf-8' })
@@ -108,15 +99,12 @@ export const AttendanceMonthlyGrid: FC = () => {
       key: 'employee',
       width: 190,
       fixed: 'left',
-      render: (_, row) => {
-        const employee = employeeById.get(String(row.employee_id))
-        return (
-          <div>
-            <div style={{ fontWeight: 600, fontSize: 13 }}>{nameFor(row)}</div>
-            <div style={{ fontSize: 11, color: '#64748B' }}>{employee?.departmentName ?? '—'}</div>
-          </div>
-        )
-      },
+      render: (_, row) => (
+        <div>
+          <div style={{ fontWeight: 600, fontSize: 13 }}>{nameFor(row)}</div>
+          <div style={{ fontSize: 11, color: '#64748B' }}>{row.department_name ?? '—'}</div>
+        </div>
+      ),
     },
     ...Array.from({ length: daysInMonth }, (_, index) => index + 1).map(day => {
       const isSunday = month.date(day).day() === 0
@@ -184,6 +172,7 @@ export const AttendanceMonthlyGrid: FC = () => {
         />
         <Select
           placeholder="All employees"
+          {...employeesSelect}
           value={employeeId}
           onChange={setEmployeeId}
           options={employees.map(employee => ({ label: employee.fullName, value: employee.id }))}

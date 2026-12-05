@@ -159,7 +159,9 @@ export interface MonthlyAttendanceParams {
  *  status code ("P"/"A"/"HD"/"L") or '' for a day nobody marked. */
 export interface ApiMonthlyAttendanceRow {
   employee_id: number
-  employee_name: string
+  /** Display name, falling back to the login name on ERP-BE. */
+  employee_name: string | null
+  department_name?: string | null
   days: Record<string, string>
   summary: { present: number; absent: number; half_day: number; leave: number; not_marked: number }
 }

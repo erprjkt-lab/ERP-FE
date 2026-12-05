@@ -6,9 +6,15 @@ export function listCustomers(
   page = 1,
   perPage = 100,
   search?: string,
+  activeOnly = false,
 ): Promise<PaginatedEnvelope<ApiParty>> {
   return apiRequest('/api/v1/customers', {
-    query: { page, per_page: perPage, ...(search ? { search } : {}) },
+    query: {
+      page,
+      per_page: perPage,
+      ...(search ? { search } : {}),
+      ...(activeOnly ? { status: 1 } : {}),
+    },
   })
 }
 

@@ -48,6 +48,8 @@ export interface PurchaseRequisition extends BaseEntity {
   departmentName?: string
   priority: Priority
   status: PurchaseRequisitionStatus
+  /** Decided by ERP-BE: status, or ENQUIRY_CREATED once every item is enquired. */
+  displayStatus?: PurchaseRequisitionStatus | 'ENQUIRY_CREATED'
   remarks?: string
   items: PurchaseRequisitionItem[]
   createdBy: string
@@ -257,6 +259,8 @@ export interface GrnItemRow {
   heatNo?: string
   locationName?: string
   acceptedQty: number | null
+  /** Qty already billed on purchase invoices. */
+  billedQty: number
   rejectedQty: number | null
   lineStatus: GrnLineStatus
   hasInspectionReport: boolean

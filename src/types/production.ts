@@ -232,6 +232,19 @@ export interface Rejection {
   createdAt?: string
 }
 
+/** One row per job card with pending rejections, totals summed on ERP-BE. */
+export interface RejectionJobCardGroup {
+  jobCardId: string
+  jobCardNumber: string
+  jobCardDate?: string
+  orderedQty?: number
+  itemName?: string
+  partyName?: string
+  processNames: string[]
+  rejectedQtyTotal: number
+  pendingQtyTotal: number
+}
+
 export interface RejectionReview {
   id: string
   rejectionId: string

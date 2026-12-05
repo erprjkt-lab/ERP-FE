@@ -28,8 +28,14 @@ export function cancelDeliveryChallan(id: number): Promise<ApiEnvelope<ApiDelive
 }
 
 // Flat one-row-per-challan-line listing (joined with challan, customer, item and UOM).
+export interface DeliveryChallanItemListParams extends ItemListParams {
+  partyId?: string
+  /** Only lines with dispatch qty still to bill (ERP-BE `pending_billing`). */
+  pendingBilling?: boolean
+}
+
 export function listDeliveryChallanItems(
-  params: ItemListParams = {},
+  params: DeliveryChallanItemListParams = {},
 ): Promise<PaginatedEnvelope<ApiDeliveryChallanItemRow>> {
   return apiRequest('/api/v1/delivery-challan-items', {
     query: {
@@ -37,6 +43,9 @@ export function listDeliveryChallanItems(
       page: params.page ?? 1,
       per_page: params.perPage ?? 20,
       ...(params.status ? { status: params.status } : {}),
+      ...(params.search ? { search: params.search } : {}),
+      ...(params.partyId ? { party_id: params.partyId } : {}),
+      ...(params.pendingBilling ? { pending_billing: 1 } : {}),
     },
   })
 }

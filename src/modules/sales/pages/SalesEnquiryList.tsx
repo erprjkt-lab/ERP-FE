@@ -6,12 +6,13 @@ import {
   PlusOutlined,
   StopOutlined,
 } from '@ant-design/icons'
-import { App, Button, Card, Col, Row, Select } from 'antd'
+import { App, Button, Card, Col, Input, Row, Select } from 'antd'
 import type { TableColumnsType } from 'antd'
 import type { FC } from 'react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { usePagePermission } from '@/hooks/usePagePermission'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useModulePermission } from '@/store/permissionStore'
 import { getErrorMessage } from '@/api/client'
 import { DateRangeFilter } from '@/components/ui/DateRangeFilter'
@@ -161,6 +162,14 @@ export const SalesEnquiryList: FC = () => {
   const setStatus = useSalesStore(s => s.setStatus)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
+  // Searched on ERP-BE; a new term starts at page 1.
+  const [searchInput, setSearchInput] = useState('')
+  const search = useDebouncedValue(searchInput.trim(), 300)
+  const [lastSearch, setLastSearch] = useState(search)
+  if (lastSearch !== search) {
+    setLastSearch(search)
+    setPage(1)
+  }
   const [drawerState, setDrawerState] = useState<{ mode: 'add' } | { mode: 'edit'; id: string }>()
   const [quoteEnquiryId, setQuoteEnquiryId] = useState<string>()
 
@@ -171,7 +180,13 @@ export const SalesEnquiryList: FC = () => {
     meta,
     isLoading,
     isFetching,
-  } = useSalesEnquiryItems({ page, perPage: pageSize, status, ...dates })
+  } = useSalesEnquiryItems({
+    page,
+    perPage: pageSize,
+    status,
+    search: search || undefined,
+    ...dates,
+  })
   const { mutateAsync: closeEnquiry } = useCloseSalesEnquiry()
   const { mutateAsync: deleteEnquiry } = useDeleteSalesEnquiry()
 
@@ -283,6 +298,14 @@ export const SalesEnquiryList: FC = () => {
               allowClear
               style={{ width: '100%' }}
               options={STATUS_OPTIONS}
+            />
+          </Col>
+          <Col xs={24} sm={12} md={7}>
+            <Input.Search
+              placeholder="Search by enquiry no., item or customer..."
+              value={searchInput}
+              onChange={e => setSearchInput(e.target.value)}
+              allowClear
             />
           </Col>
           {status && (

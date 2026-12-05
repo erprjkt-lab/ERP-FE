@@ -50,15 +50,19 @@ const PurchaseInvoiceFromGrnDrawerInner: FC<PurchaseInvoiceFromGrnDrawerProps> =
   const [edits, setEdits] = useState<Record<string, LineEdit>>({})
 
   const { data: suppliers, select: suppliersSelect } = usePagedLookup(useSuppliers)
-  // ponytail: 200 lines per supplier, no paging — add search/paging if a supplier outgrows it.
+  // Only lines with accepted qty still to bill, narrowed on ERP-BE.
+  // ponytail: 200 billable lines per supplier, no paging — add it if a supplier outgrows that.
   const { data: grnLines, isLoading } = useGrnItems(
-    { supplierId, status: GRN_LINE_STOCK_POSTED, perPage: 200 },
+    { supplierId, status: GRN_LINE_STOCK_POSTED, pendingBilling: true, perPage: 200 },
     !!supplierId,
   )
   const { mutateAsync: createInvoice, isPending } = useCreatePurchaseInvoiceFromGrn()
 
   const supplierOptions = suppliers.map(s => ({ label: `${s.code} — ${s.name}`, value: s.id }))
-  const visibleLines = supplierId ? grnLines.filter(l => (l.acceptedQty ?? 0) > 0) : []
+  const visibleLines = supplierId ? grnLines : []
+  // Rounded to ERP-BE's 4 decimals, so float noise can't cap Bill Qty just under it.
+  const pendingQty = (line: GrnItemRow) =>
+    Math.round(((line.acceptedQty ?? 0) - line.billedQty) * 10000) / 10000
 
   const setEdit = (id: string, patch: Partial<LineEdit>) =>
     setEdits(prev => ({ ...prev, [id]: { ...(prev[id] ?? { qty: 0 }), ...patch } }))
@@ -124,13 +128,20 @@ const PurchaseInvoiceFromGrnDrawerInner: FC<PurchaseInvoiceFromGrnDrawerProps> =
     },
     { title: 'Accepted', dataIndex: 'acceptedQty', key: 'acceptedQty', width: 90, align: 'right' },
     {
+      title: 'Pending Qty',
+      key: 'pendingQty',
+      width: 100,
+      align: 'right',
+      render: (_, r) => pendingQty(r),
+    },
+    {
       title: 'Bill Qty',
       key: 'qty',
       width: 100,
       render: (_, r) => (
         <InputNumber
           min={0}
-          max={r.acceptedQty ?? undefined}
+          max={pendingQty(r)}
           value={edits[r.id]?.qty || undefined}
           onChange={v => setEdit(r.id, { qty: v ?? 0 })}
           style={{ width: '100%' }}

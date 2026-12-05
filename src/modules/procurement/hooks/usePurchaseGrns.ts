@@ -230,6 +230,7 @@ function toGrnItemRow(api: ApiGrnItemRow): GrnItemRow {
     heatNo: api.heat_no ?? undefined,
     locationName: api.location_name ?? undefined,
     acceptedQty: optionalNumber(api.accepted_qty),
+    billedQty: Number(api.billed_qty ?? 0),
     rejectedQty: optionalNumber(api.rejected_qty),
     lineStatus: api.line_status as GrnLineStatus,
     hasInspectionReport: api.has_inspection_report ?? false,

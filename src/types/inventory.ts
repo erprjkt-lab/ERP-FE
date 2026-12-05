@@ -44,6 +44,7 @@ export interface StockAdjustmentItem {
   itemName?: string
   batchNo?: string
   heatNo?: string
+  serialNo?: string
   systemQty: number
   physicalQty: number
   varianceQty: number

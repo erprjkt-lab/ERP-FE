@@ -240,6 +240,7 @@ export interface MaterialIssueBatchLine {
   store_location_id: number
   batch_no?: string | null
   heat_no?: string | null
+  serial_no?: string | null
   issued_qty: number
 }
 
@@ -438,7 +439,8 @@ export interface CreateJobCardPayload {
 }
 
 export interface JobCardFilters {
-  status?: number
+  /** One status code, or several comma-joined (e.g. '0,1'). */
+  status?: number | string
   item_id?: number
   party_id?: number
   from_date?: string
@@ -468,6 +470,20 @@ export interface ApiRejection {
   reason_code: string | null
   review_status: number
   created_at: string | null
+}
+
+/** One job card's pending rejections, summed — GET /rejections/pending-by-job-card. */
+export interface ApiPendingRejectionGroup {
+  job_card_id: number
+  job_card_number: string | null
+  job_card_date: string | null
+  ordered_qty: number | string | null
+  item_name: string | null
+  party_name: string | null
+  process_names: string[]
+  rejection_count: number
+  total_rejected_qty: number
+  total_pending_qty: number
 }
 
 export interface ApiRejectionReview {

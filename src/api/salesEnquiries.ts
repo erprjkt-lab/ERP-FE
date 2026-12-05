@@ -52,6 +52,7 @@ export function listSalesEnquiryItems(
       page: params.page ?? 1,
       per_page: params.perPage ?? 20,
       ...(params.status ? { status: params.status } : {}),
+      ...(params.search ? { search: params.search } : {}),
     },
   })
 }

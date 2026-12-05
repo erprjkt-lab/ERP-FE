@@ -1,19 +1,28 @@
 import { EyeOutlined, SettingOutlined } from '@ant-design/icons'
-import { Button, Card, Tooltip } from 'antd'
+import { Button, Card, Col, Input, Row, Tooltip } from 'antd'
 import type { TableColumnsType } from 'antd'
 import type { FC } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { DataTable } from '@/components/ui/DataTable'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { usePendingRejections } from '../hooks/useRejections'
-import type { RejectionJobCardGroup } from '../utils/rejectionGrouping'
-import { groupRejectionsByJobCard } from '../utils/rejectionGrouping'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
+import { useServerPagination } from '@/hooks/useServerPagination'
+import type { RejectionJobCardGroup } from '@/types/production'
+import { usePendingRejectionGroups } from '../hooks/useRejections'
 
 export const ProductionEntryList: FC = () => {
   const navigate = useNavigate()
-  const { data: rejections, isLoading } = usePendingRejections()
-
-  const rows = groupRejectionsByJobCard(rejections)
+  const [searchInput, setSearchInput] = useState('')
+  const search = useDebouncedValue(searchInput.trim(), 300)
+  const { page, pageSize, paginationProps } = useServerPagination(20, search)
+  // ERP-BE groups by job card, so one card's totals never split across pages.
+  const {
+    data: rows,
+    meta,
+    isLoading,
+  } = usePendingRejectionGroups(page, pageSize, search || undefined)
+  const total = meta?.total ?? 0
   // Job card date, ordered qty, item and party all come with each rejection from ERP-BE.
   const openReview = (jobCardId: string) => navigate(`/production/entries/job-cards/${jobCardId}`)
 
@@ -77,7 +86,7 @@ export const ProductionEntryList: FC = () => {
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <PageHeader
         title="Production Entry"
-        subtitle={`${rows.length} job card${rows.length === 1 ? '' : 's'} with pending rejections`}
+        subtitle={`${total} job card${total === 1 ? '' : 's'} with pending rejections`}
         breadcrumbs={[{ label: 'Production' }, { label: 'Production Entry' }]}
         actions={
           <Tooltip title="Set up the Rework / Reject reasons reviewers choose from">
@@ -89,7 +98,18 @@ export const ProductionEntryList: FC = () => {
             </Button>
           </Tooltip>
         }
-      />
+      >
+        <Row gutter={[12, 12]} align="middle">
+          <Col xs={24} sm={12} md={8}>
+            <Input.Search
+              placeholder="Search by job card no., item or process..."
+              value={searchInput}
+              onChange={e => setSearchInput(e.target.value)}
+              allowClear
+            />
+          </Col>
+        </Row>
+      </PageHeader>
 
       <Card
         style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
@@ -102,6 +122,7 @@ export const ProductionEntryList: FC = () => {
           dataSource={rows}
           rowKey="jobCardId"
           loading={isLoading}
+          pagination={paginationProps(meta?.total)}
           totalLabel="job cards"
           fillHeight
           onRow={record => ({

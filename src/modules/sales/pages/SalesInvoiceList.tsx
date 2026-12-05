@@ -5,12 +5,13 @@ import {
   PlusOutlined,
   StopOutlined,
 } from '@ant-design/icons'
-import { App, Button, Card, Col, Dropdown, Row, Select, Space } from 'antd'
+import { App, Button, Card, Col, Dropdown, Input, Row, Select, Space } from 'antd'
 import type { TableColumnsType } from 'antd'
 import type { FC } from 'react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { usePagePermission } from '@/hooks/usePagePermission'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { getErrorMessage } from '@/api/client'
 import { DateRangeFilter } from '@/components/ui/DateRangeFilter'
 import type { DateRangeParams } from '@/api/dateRange'
@@ -162,6 +163,14 @@ export const SalesInvoiceList: FC = () => {
   const setStatus = useSalesStore(s => s.setStatus)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
+  // Searched on ERP-BE; a new term starts at page 1.
+  const [searchInput, setSearchInput] = useState('')
+  const search = useDebouncedValue(searchInput.trim(), 300)
+  const [lastSearch, setLastSearch] = useState(search)
+  if (lastSearch !== search) {
+    setLastSearch(search)
+    setPage(1)
+  }
   const [drawer, setDrawer] = useState<'challan' | 'direct'>()
   const [busyId, setBusyId] = useState<string>()
 
@@ -172,7 +181,7 @@ export const SalesInvoiceList: FC = () => {
     meta,
     isLoading,
     isFetching,
-  } = useSalesInvoices({ page, perPage: pageSize, status, ...dates })
+  } = useSalesInvoices({ page, perPage: pageSize, status, search: search || undefined, ...dates })
   const { mutateAsync: runPost } = usePostSalesInvoice()
   const { mutateAsync: runCancel } = useCancelSalesInvoice()
   const { mutateAsync: runDelete } = useDeleteSalesInvoice()
@@ -269,6 +278,14 @@ export const SalesInvoiceList: FC = () => {
               allowClear
               style={{ width: '100%' }}
               options={STATUS_OPTIONS}
+            />
+          </Col>
+          <Col xs={24} sm={12} md={7}>
+            <Input.Search
+              placeholder="Search by invoice no., customer or item..."
+              value={searchInput}
+              onChange={e => setSearchInput(e.target.value)}
+              allowClear
             />
           </Col>
           {status && (

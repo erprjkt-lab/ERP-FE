@@ -12,6 +12,7 @@ import {
   createPurchaseRequisition,
   deletePurchaseRequisition,
   getPurchaseRequisition,
+  getPurchaseRequisitionCounts,
   listPurchaseRequisitions,
   rejectPurchaseRequisition,
   updatePurchaseRequisition,
@@ -76,6 +77,7 @@ function toPurchaseRequisition(api: ApiPurchaseRequisition): PurchaseRequisition
     departmentName: api.department?.name,
     priority: api.priority as Priority,
     status: api.status as PurchaseRequisitionStatus,
+    displayStatus: api.display_status as PurchaseRequisition['displayStatus'],
     remarks: api.remarks ?? undefined,
     items: (api.items ?? []).map(toItem),
     createdBy: api.created_by != null ? String(api.created_by) : '—',
@@ -131,7 +133,9 @@ export function hasEnquiryCreated(pr: PurchaseRequisition): boolean {
   return pr.items.length > 0 && pr.items.every(item => item.pendingQty <= 0)
 }
 
+/** ERP-BE decides this; the item rule is only for a server too old to send it. */
 export function requisitionDisplayStatus(pr: PurchaseRequisition): RequisitionDisplayStatus {
+  if (pr.displayStatus) return pr.displayStatus
   return pr.status === 'APPROVED' && hasEnquiryCreated(pr) ? 'ENQUIRY_CREATED' : pr.status
 }
 
@@ -149,10 +153,20 @@ export function usePurchaseRequisitions(
   /** Filtered on ERP-BE (e.g. APPROVED). */
   status?: string,
   dates: DateRangeParams = {},
+  /** ERP-BE display status (a status tab, incl. ENQUIRY_CREATED). */
+  displayStatus?: string,
 ) {
   const query = useQuery({
-    queryKey: ['purchase-requisitions', page, perPage, search ?? '', status ?? '', dates],
-    queryFn: () => listPurchaseRequisitions(page, perPage, search, status, dates),
+    queryKey: [
+      'purchase-requisitions',
+      page,
+      perPage,
+      search ?? '',
+      status ?? '',
+      dates,
+      displayStatus ?? '',
+    ],
+    queryFn: () => listPurchaseRequisitions(page, perPage, search, status, dates, displayStatus),
     placeholderData: keepPreviousData,
     enabled,
   })
@@ -162,6 +176,16 @@ export function usePurchaseRequisitions(
     isLoading: query.isLoading,
     isFetching: query.isFetching,
   }
+}
+
+/** Tab counts per display status, counted on ERP-BE across every requisition. */
+export function usePurchaseRequisitionCounts(search?: string, dates: DateRangeParams = {}) {
+  const query = useQuery({
+    queryKey: ['purchase-requisitions', 'counts', search ?? '', dates],
+    queryFn: async () => (await getPurchaseRequisitionCounts(search, dates)).data,
+    placeholderData: keepPreviousData,
+  })
+  return query.data ?? {}
 }
 
 /** Approved requisitions for the "build enquiry from requisitions" picker, in

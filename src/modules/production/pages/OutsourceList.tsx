@@ -1,5 +1,6 @@
 import { App, Button, Card, Drawer, Empty, Input, Progress, Segmented, Space, Tag } from 'antd'
 import type { TableColumnsType } from 'antd'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   CheckOutlined,
   DeleteOutlined,
@@ -12,8 +13,9 @@ import {
   SearchOutlined,
   ShopOutlined,
 } from '@ant-design/icons'
-import { useCallback, useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
+import { useServerPagination } from '@/hooks/useServerPagination'
 import { usePagePermission } from '@/hooks/usePagePermission'
 import { DateRangeFilter, dateRangeKey } from '@/components/ui/DateRangeFilter'
 import type { DateRangeParams } from '@/api/dateRange'
@@ -35,6 +37,7 @@ import {
   useUnmarkChallanReceived,
 } from '../hooks/useJobCardChallans'
 import { useJobCards } from '../hooks/useJobCards'
+import { mergedPage } from '../utils/mergedPage'
 import type { Challan, ChallanItem, ChallanRequest, ChallanStatus } from '@/types/production'
 import { getErrorMessage } from '@/api/client'
 import { formatDateTime } from '@/utils/date'
@@ -47,44 +50,89 @@ type OutsourceRow =
   | { key: string; kind: 'request'; status: 'pending'; request: ChallanRequest }
   | { key: string; kind: 'challan'; status: ChallanStatus; challan: Challan }
 
-/** Challans loaded per step; 'Load older challans' adds another batch. */
-const CHALLAN_BATCH = 100
-
 export const OutsourceList = () => {
   const { message, modal } = App.useApp()
   const { canWrite, canModify, canDelete } = usePagePermission()
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
-  const {
-    data: pendingRequests = [],
-    isLoading: requestsLoading,
-    refetch: refetchRequests,
-  } = usePendingChallanRequests()
-  // Newest challans first, filtered by status on ERP-BE. Older challans come in
-  // with "Load older challans" — never cut off silently.
-  // Challan date window, filtered on ERP-BE.
+  // Challan date window, filtered on ERP-BE (pending requests carry no date).
   const [dates, setDates] = useState<DateRangeParams>({})
-  const [challanLimit, setChallanLimit] = useState(CHALLAN_BATCH)
-  // Challans are searched on ERP-BE (challan no., vendor, job card no., process);
-  // the short pending-request list is matched here.
-  const challanSearch = useDebouncedValue(searchQuery.trim(), 300)
-  const limitResetKey = `${statusFilter}|${dateRangeKey(dates)}|${challanSearch}`
-  const [limitKey, setLimitKey] = useState(limitResetKey)
-  if (limitKey !== limitResetKey) {
-    setLimitKey(limitResetKey)
-    setChallanLimit(CHALLAN_BATCH)
-  }
+  // Requests (job card no., item, process) and challans (challan no., vendor,
+  // job card no., process) are both searched and paged on ERP-BE.
+  const search = useDebouncedValue(searchQuery.trim(), 300)
+  const { page, pageSize, paginationProps } = useServerPagination(
+    15,
+    `${statusFilter}|${dateRangeKey(dates)}|${search}`,
+  )
+  const showRequests = statusFilter === 'all' || statusFilter === 'pending'
+  const showChallans = statusFilter !== 'pending'
+  // Every pending request, unsearched: the Create Challan drawer bundles from it
+  // and the Pending / All chips count it, the same as before the list was paged.
+  // ponytail: the first 200, oldest first.
+  const { data: bundleRequests, total: allRequestTotal } = usePendingChallanRequests({
+    page: 1,
+    perPage: 200,
+  })
+  // The page of requests the table shows.
+  const {
+    data: pageRequests,
+    total: requestTotal,
+    isLoading: requestsLoading,
+    isFetching: fetchingRequests,
+  } = usePendingChallanRequests(
+    { page, perPage: pageSize, search: search || undefined },
+    showRequests,
+  )
+  // "All" is every pending request, then every challan: one page of it can take
+  // the tail of the requests and the head of the challans, so it is mapped onto
+  // the two server-paged lists rather than merged in the browser.
+  const split = mergedPage(page, pageSize, statusFilter === 'all' ? requestTotal : 0)
   const serverStatus =
     statusFilter === 'open' || statusFilter === 'received' || statusFilter === 'closed'
       ? CHALLAN_STATUS_CODE[statusFilter]
       : undefined
-  const {
-    data: challans,
-    total: challanTotal,
-    isLoading: challansLoading,
-    refetch: refetchChallans,
-    isFetching,
-  } = useChallanList(serverStatus, challanLimit, dates, challanSearch || undefined)
+  // On "All" the split needs the request total first.
+  const challansEnabled = showChallans && (statusFilter !== 'all' || !requestsLoading)
+  const firstChallans = useChallanList(
+    serverStatus,
+    split.restPages[0],
+    pageSize,
+    dates,
+    search || undefined,
+    challansEnabled,
+  )
+  const secondChallans = useChallanList(
+    serverStatus,
+    split.restPages[1],
+    pageSize,
+    dates,
+    search || undefined,
+    challansEnabled && split.restPages[1] !== split.restPages[0],
+  )
+  const challanTotal = firstChallans.total
+  const challans = showChallans
+    ? [
+        ...firstChallans.data,
+        ...(split.restPages[1] !== split.restPages[0] ? secondChallans.data : []),
+      ].slice(split.skip, split.skip + split.restCount)
+    : []
+  const pendingRequests = !showRequests
+    ? []
+    : statusFilter === 'all'
+      ? pageRequests.slice(0, split.fromFirst)
+      : pageRequests
+  const challansLoading = challansEnabled && firstChallans.isLoading
+  const isFetching = firstChallans.isFetching || secondChallans.isFetching || fetchingRequests
+  const refetchChallans = firstChallans.refetch
+  const queryClient = useQueryClient()
+  const refetchRequests = () =>
+    queryClient.invalidateQueries({ queryKey: ['production', 'challanRequests'] })
+  const tableTotal =
+    statusFilter === 'pending'
+      ? requestTotal
+      : statusFilter === 'all'
+        ? requestTotal + challanTotal
+        : challanTotal
   // Counted on ERP-BE across every challan, not from the rows loaded here.
   const challanCounts = useChallanCounts(dates)
   // Requests and challan lines carry their own job card number and item name;
@@ -92,7 +140,7 @@ export const OutsourceList = () => {
   // send them.
   const { data: jobCards = [] } = useJobCards(
     {},
-    pendingRequests.some(request => !request.jobCardNumber) ||
+    [...pendingRequests, ...bundleRequests].some(request => !request.jobCardNumber) ||
       challans.some(challan => challan.items.some(item => !item.jobCardNumber)),
   )
   // `variables` is the id passed to the mutation, so `isPending && variables === id`
@@ -121,6 +169,11 @@ export const OutsourceList = () => {
 
   const [createChallanOpen, setCreateChallanOpen] = useState(false)
   const [seedRequestId, setSeedRequestId] = useState<string>()
+  const seededRequest = pageRequests.find(request => request.id === seedRequestId)
+  const drawerRequests =
+    seededRequest && !bundleRequests.some(request => request.id === seededRequest.id)
+      ? [seededRequest, ...bundleRequests]
+      : bundleRequests
   const [acceptTarget, setAcceptTarget] = useState<{ challan: Challan; item: ChallanItem }>()
 
   // Filter & Search Controls
@@ -204,21 +257,20 @@ export const OutsourceList = () => {
     })
   }
 
-  const jobCardLabelById = useMemo(() => {
+  const jobCardLabelById = (() => {
     const labels = new Map<string, string>()
-    for (const row of [...pendingRequests, ...challans.flatMap(challan => challan.items)])
+    // Includes the Create Challan drawer's requests, which reach past this page.
+    for (const row of [
+      ...pendingRequests,
+      ...bundleRequests,
+      ...challans.flatMap(challan => challan.items),
+    ])
       if (row.jobCardNumber)
         labels.set(row.jobCardId, `${row.jobCardNumber} · ${row.itemName ?? ''}`)
     for (const jc of jobCards) labels.set(jc.id, `${jc.jobCardNumber} · ${jc.itemName}`)
     return labels
-  }, [pendingRequests, challans, jobCards])
-  // Memoised so the search filter below can depend on it directly rather than on
-  // the map it closes over — same result, minus the lint warning for a dep the
-  // filter was already tracking indirectly.
-  const jobCardLabel = useCallback(
-    (jobCardId: string) => jobCardLabelById.get(jobCardId) ?? jobCardId,
-    [jobCardLabelById],
-  )
+  })()
+  const jobCardLabel = (jobCardId: string) => jobCardLabelById.get(jobCardId) ?? jobCardId
 
   // KPI telemetry summary calculations
   const { open: openCount, received: receivedCount, closed: closedCount } = challanCounts
@@ -325,42 +377,23 @@ export const OutsourceList = () => {
   // splitting them across tabs meant the floor had to know which tab a job was
   // sitting in. One list, ordered pending-first, with the stage in the Status
   // column.
-  const rows: OutsourceRow[] = useMemo(
-    () => [
-      ...pendingRequests.map<OutsourceRow>(request => ({
-        key: `request-${request.id}`,
-        kind: 'request',
-        status: 'pending',
-        request,
-      })),
-      ...challans.map<OutsourceRow>(challan => ({
-        key: `challan-${challan.id}`,
-        kind: 'challan',
-        status: challan.status,
-        challan,
-      })),
-    ],
-    [pendingRequests, challans],
-  )
+  const rows: OutsourceRow[] = [
+    ...pendingRequests.map<OutsourceRow>(request => ({
+      key: `request-${request.id}`,
+      kind: 'request',
+      status: 'pending',
+      request,
+    })),
+    ...challans.map<OutsourceRow>(challan => ({
+      key: `challan-${challan.id}`,
+      kind: 'challan',
+      status: challan.status,
+      challan,
+    })),
+  ]
 
-  const filteredRows = useMemo(() => {
-    const q = searchQuery.toLowerCase().trim()
-
-    return rows.filter(row => {
-      if (statusFilter !== 'all' && row.status !== statusFilter) return false
-      if (!q) return true
-
-      if (row.kind === 'request') {
-        return (
-          row.request.processName.toLowerCase().includes(q) ||
-          jobCardLabel(row.request.jobCardId).toLowerCase().includes(q)
-        )
-      }
-
-      // Challan rows arrive already searched by ERP-BE.
-      return true
-    })
-  }, [rows, searchQuery, statusFilter, jobCardLabel])
+  // Status, search and paging all happened on ERP-BE.
+  const filteredRows = rows
 
   const outsourceColumns: TableColumnsType<OutsourceRow> = [
     {
@@ -562,8 +595,8 @@ export const OutsourceList = () => {
               value={statusFilter}
               onChange={val => setStatusFilter(String(val))}
               options={[
-                { label: `All (${pendingRequests.length + challanCounts.total})`, value: 'all' },
-                { label: `Pending (${pendingRequests.length})`, value: 'pending' },
+                { label: `All (${allRequestTotal + challanCounts.total})`, value: 'all' },
+                { label: `Pending (${allRequestTotal})`, value: 'pending' },
                 { label: `Open (${openCount})`, value: 'open' },
                 { label: `Received (${receivedCount})`, value: 'received' },
                 { label: `Closed (${closedCount})`, value: 'closed' },
@@ -572,7 +605,7 @@ export const OutsourceList = () => {
           </div>
         </div>
 
-        {filteredRows.length === 0 ? (
+        {tableTotal === 0 ? (
           <Empty
             image={Empty.PRESENTED_IMAGE_SIMPLE}
             description={
@@ -599,23 +632,13 @@ export const OutsourceList = () => {
             dataSource={filteredRows}
             rowKey="key"
             loading={challansLoading || requestsLoading}
-            pagination={{ pageSize: 15 }}
+            pagination={paginationProps(tableTotal)}
             totalLabel="records"
             scroll={{ x: 'max-content' }}
             rowActions={row =>
               row.kind === 'request' ? requestActions(row.request) : challanActions(row.challan)
             }
           />
-        )}
-        {statusFilter !== 'pending' && challans.length < challanTotal && (
-          <div style={{ textAlign: 'center', marginTop: 12 }}>
-            <Button
-              loading={isFetching}
-              onClick={() => setChallanLimit(limit => limit + CHALLAN_BATCH)}
-            >
-              Load older challans ({challans.length} of {challanTotal} shown)
-            </Button>
-          </div>
         )}
       </Card>
 
@@ -851,7 +874,7 @@ export const OutsourceList = () => {
           setCreateChallanOpen(false)
           setSeedRequestId(undefined)
         }}
-        requests={pendingRequests}
+        requests={drawerRequests}
         seedRequestId={seedRequestId}
         jobCardLabel={jobCardLabel}
       />

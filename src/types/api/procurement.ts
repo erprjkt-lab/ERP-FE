@@ -25,6 +25,8 @@ export interface ApiPurchaseRequisition {
   department?: ApiDepartment
   priority: string
   status: string
+  /** status, or ENQUIRY_CREATED for an approved PR whose items are all enquired. */
+  display_status?: string
   remarks: string | null
   approved_by: number | null
   approved_by_employee?: ApiEmployee
@@ -464,6 +466,8 @@ export interface ApiGrnItemRow {
   location_code: string | null
   location_name: string | null
   accepted_qty: number | string | null
+  /** Qty already billed on purchase invoices (ERP-BE 913e6af). */
+  billed_qty?: number | string | null
   rejected_qty: number | string | null
   short_qty: number | string | null
   line_status: number

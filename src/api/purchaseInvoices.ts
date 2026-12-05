@@ -13,6 +13,8 @@ export interface PurchaseInvoiceListParams {
   page?: number
   perPage?: number
   status?: string | null
+  /** Matched on ERP-BE (invoice no., party name, …). */
+  search?: string
 }
 
 export function listPurchaseInvoices(
@@ -24,6 +26,7 @@ export function listPurchaseInvoices(
       per_page: params.perPage ?? 20,
       ...(params.status ? { status: params.status } : {}),
       ...dateRangeQuery(params),
+      ...(params.search ? { search: params.search } : {}),
     },
   })
 }

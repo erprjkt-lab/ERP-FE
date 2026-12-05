@@ -26,6 +26,7 @@ export interface StockAdjustmentItemInput {
   itemName?: string
   batchNo?: string
   heatNo?: string
+  serialNo?: string
   physicalQty: number
   remarks?: string
 }
@@ -46,6 +47,7 @@ function toItem(api: ApiStockAdjustmentItem): StockAdjustmentItem {
     itemName: api.item?.item_name,
     batchNo: api.batch_no ?? undefined,
     heatNo: api.heat_no ?? undefined,
+    serialNo: api.serial_no ?? undefined,
     systemQty: Number(api.system_qty),
     physicalQty: Number(api.physical_qty),
     varianceQty: Number(api.variance_qty),
@@ -85,6 +87,7 @@ function toCreatePayload(input: StockAdjustmentInput): CreateStockAdjustmentPayl
       item_id: Number(item.itemId),
       batch_no: item.batchNo ?? null,
       heat_no: item.heatNo ?? null,
+      serial_no: item.serialNo ?? null,
       physical_qty: item.physicalQty,
       remarks: item.remarks ?? null,
     })),
@@ -103,6 +106,7 @@ function toUpdatePayload(
       item_id: Number(item.itemId),
       batch_no: item.batchNo ?? null,
       heat_no: item.heatNo ?? null,
+      serial_no: item.serialNo ?? null,
       physical_qty: item.physicalQty,
       remarks: item.remarks ?? null,
     })),

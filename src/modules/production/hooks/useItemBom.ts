@@ -24,21 +24,20 @@ function toBomLine(api: ApiItemBomLine, uomsById: Map<string, string>): ItemBomL
   }
 }
 
-// ItemBomRepository eager-loads `component`, so ItemBomResource always sends
-// component_name; resolving it client-side meant pulling all three item-master
-// lists (finished goods + raw materials + consumables) on every page that shows
-// a BOM, for a value that was never read. ERP-BE now sends uom_name too; the
-// UOM lookup stays until every server it talks to carries that change.
+// ItemBomRepository eager-loads `component` and `uom`, so ItemBomResource sends
+// component_name and uom_name; the UOM master is fetched only to fill in
+// uom_name from a server too old to send it.
 export function useItemBom(itemId: string | undefined, withUomNames = true) {
-  // Callers that render no UOM column skip the UOM master fetch entirely.
-  const { data: uoms = [] } = useUoms(1, 200, { enabled: withUomNames })
-  const uomsById = new Map(uoms.map(u => [String(u.id), u.name]))
-
   const query = useQuery({
     queryKey: ['production', 'itemBom', itemId],
     queryFn: async () => (await listItemBom(Number(itemId))).data,
     enabled: !!itemId,
   })
+  // Callers that render no UOM column never fetch the UOM master.
+  const { data: uoms = [] } = useUoms(1, 200, {
+    enabled: withUomNames && !!query.data?.some(api => api.uom_name === undefined),
+  })
+  const uomsById = new Map(uoms.map(u => [String(u.id), u.name]))
 
   const data = (query.data ?? []).map(api => toBomLine(api, uomsById))
 

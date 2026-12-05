@@ -24,7 +24,10 @@ import { PurchaseEnquiryFormDrawer } from '../components/PurchaseEnquiryFormDraw
 import { QuotationComparisonDrawer } from '../components/QuotationComparisonDrawer'
 import { SupplierQuotationFormDrawer } from '../components/SupplierQuotationFormDrawer'
 import { ENQUIRY_STATUS_BADGE, ENQUIRY_STATUS_GROUPS, ENQUIRY_STATUS_LABELS } from '../constants'
-import { usePurchaseEnquiryItems } from '../hooks/usePurchaseEnquiries'
+import {
+  usePurchaseEnquiryItemCounts,
+  usePurchaseEnquiryItems,
+} from '../hooks/usePurchaseEnquiries'
 import { useCreatePurchaseOrderFromEnquiry } from '../hooks/usePurchaseOrders'
 import { useProcurementFilters, useProcurementStore } from '../store/procurementStore'
 import { getErrorMessage } from '@/api/client'
@@ -188,9 +191,11 @@ export const PurchaseEnquiryList: FC = () => {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
   const filters = useProcurementFilters('enquiry')
-  // Status, date window and search (enquiry no., item, supplier) all run on ERP-BE.
+  // Status (or a quick-filter group's statuses), date window, search (enquiry
+  // no., item, supplier) and the group counts all run on ERP-BE.
   const [dates, setDates] = useState<DateRangeParams>({})
   const search = useDebouncedValue(filters.search.trim(), 300)
+  const activeGroup = ENQUIRY_STATUS_GROUPS.find(g => g.value === filters.group)
   const {
     data: items,
     meta,
@@ -199,10 +204,11 @@ export const PurchaseEnquiryList: FC = () => {
   } = usePurchaseEnquiryItems({
     page,
     perPage: pageSize,
-    status: filters.status,
+    status: activeGroup ? activeGroup.statuses.join(',') : filters.status,
     search: search || undefined,
     ...dates,
   })
+  const counts = usePurchaseEnquiryItemCounts({ search: search || undefined, ...dates })
   const { mutateAsync: createPO } = useCreatePurchaseOrderFromEnquiry()
   const setFilter = useProcurementStore(s => s.setFilter)
   const resetFilters = useProcurementStore(s => s.resetFilter)
@@ -232,18 +238,12 @@ export const PurchaseEnquiryList: FC = () => {
 
   const columns = getColumns()
 
-  // TODO(BE): the BE filters by a single status, so the quick-filter groups (several
-  // statuses each) and their counts apply to the rows of the loaded page. Once it accepts
-  // multiple statuses, send the group's statuses with the request and read counts from it.
-  const searched = items
-  const activeGroup = ENQUIRY_STATUS_GROUPS.find(g => g.value === filters.group)
-  const filtered = searched.filter(row => !activeGroup || activeGroup.statuses.includes(row.status))
   const quickFilterOptions = [
-    { value: ALL, label: 'All', count: searched.length },
+    { value: ALL, label: 'All', count: counts.all ?? 0 },
     ...ENQUIRY_STATUS_GROUPS.map(g => ({
       value: g.value,
       label: g.label,
-      count: searched.filter(row => g.statuses.includes(row.status)).length,
+      count: g.statuses.reduce((sum, status) => sum + (counts[status.toLowerCase()] ?? 0), 0),
     })),
   ].map(o => ({
     value: o.value,
@@ -344,7 +344,7 @@ export const PurchaseEnquiryList: FC = () => {
       >
         <DataTable<PurchaseEnquiryItemRow>
           columns={columns}
-          dataSource={filtered}
+          dataSource={items}
           rowKey="id"
           loading={isLoading || isFetching}
           pagination={{

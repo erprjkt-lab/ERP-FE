@@ -6,7 +6,7 @@ import {
   FileTextOutlined,
   PlusOutlined,
 } from '@ant-design/icons'
-import { App, Button, Card, Col, Row, Select, Tag } from 'antd'
+import { App, Button, Card, Col, Input, Row, Select, Tag } from 'antd'
 import type { TableColumnsType } from 'antd'
 import type { FC } from 'react'
 import { useState } from 'react'
@@ -16,6 +16,7 @@ import { getErrorMessage } from '@/api/client'
 import { DataTable } from '@/components/ui/DataTable'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { StatusBadge } from '@/components/ui/StatusBadge'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useServerPagination } from '@/hooks/useServerPagination'
 import type { ComplaintStatus, CustomerComplaint } from '@/types/quality'
 import { ComplaintResolutionDrawer } from '../components/ComplaintResolutionDrawer'
@@ -42,7 +43,9 @@ export const CustomerComplaintList: FC = () => {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [editing, setEditing] = useState<CustomerComplaint>()
   const [resolving, setResolving] = useState<CustomerComplaint>()
-  const { page, pageSize, paginationProps } = useServerPagination()
+  const [searchInput, setSearchInput] = useState('')
+  const search = useDebouncedValue(searchInput.trim(), 300)
+  const { page, pageSize, paginationProps } = useServerPagination(20, `${status ?? ''}|${search}`)
 
   // Status is filtered by ERP-BE (CustomerComplaintController reads it off the
   // request), so there is nothing to narrow here afterwards.
@@ -52,6 +55,7 @@ export const CustomerComplaintList: FC = () => {
     isLoading,
   } = useCustomerComplaints({
     status: status ? STATUS_TO_API[status] : null,
+    search: search || undefined,
     page,
     perPage: pageSize,
   })
@@ -155,6 +159,14 @@ export const CustomerComplaintList: FC = () => {
               allowClear
               style={{ width: '100%' }}
               options={COMPLAINT_STATUS_OPTIONS}
+            />
+          </Col>
+          <Col xs={24} sm={16} md={8}>
+            <Input.Search
+              placeholder="Search by complaint no., customer or item..."
+              value={searchInput}
+              onChange={e => setSearchInput(e.target.value)}
+              allowClear
             />
           </Col>
         </Row>

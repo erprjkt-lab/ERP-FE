@@ -7,7 +7,7 @@ import { getErrorMessage } from '@/api/client'
 import { SimpleMasterList } from '@/components/erp/SimpleMasterList'
 import { FormField } from '@/components/ui/FormField'
 import { StatusBadge } from '@/components/ui/StatusBadge'
-import { usePagedLookup } from '@/hooks/usePagedLookup'
+import { savedLabels, usePagedLookup } from '@/hooks/usePagedLookup'
 import { usePdfDownload } from '@/hooks/usePdfDownload'
 import { useServerPagination } from '@/hooks/useServerPagination'
 import type { StoreLocation } from '@/types/masters'
@@ -15,6 +15,7 @@ import {
   useCreateLocation,
   useDeactivateLocation,
   useDeleteLocation,
+  useActiveLocations,
   useLocations,
   useStoreLocations,
   useUpdateLocation,
@@ -30,11 +31,16 @@ export const LocationList: FC = () => {
     meta,
     isLoading,
   } = useStoreLocations(page, pageSize, search || undefined)
-  // LocationResource sends parent_location_id only, so parent names come from
-  // one wide lookup page. ponytail: a parent past the first 200 shows "—";
-  // drop this once the resource sends parent_name.
-  const { data: lookup = [] } = useLocations(1, 200)
-  const { data: parents, select: parentsSelect } = usePagedLookup(useLocations)
+  // ERP-BE sends each row's parent_name; the wide lookup page is fetched only to
+  // fill it in from a server too old to send it.
+  const { data: lookup = [] } = useLocations(1, 200, {
+    enabled: locations.some(l => l.parentLocationId && l.parentName === undefined),
+  })
+  // The row being edited is on this page, so its parent's name is known here
+  // even when the parent sits past the dropdown's first page.
+  const { data: parents, select: parentsSelect } = usePagedLookup(useActiveLocations, {
+    saved: savedLabels(locations.map(l => [l.parentLocationId, l.parentName])),
+  })
   const { mutateAsync: createLocation } = useCreateLocation()
   const { mutateAsync: updateLocation } = useUpdateLocation()
   const { mutateAsync: deactivateLocation } = useDeactivateLocation()
@@ -47,9 +53,10 @@ export const LocationList: FC = () => {
 
   // A location can sit under any other one — the backend stores a
   // self-referencing hierarchy where a parentless row is the warehouse.
-  const parentOptions = parents
-    .filter(location => location.isActive)
-    .map(location => ({ label: `${location.code} — ${location.name}`, value: location.id }))
+  const parentOptions = parents.map(location => ({
+    label: `${location.code} — ${location.name}`,
+    value: location.id,
+  }))
 
   const confirmDeactivate = (record: StoreLocation) =>
     modal.confirm({
@@ -89,8 +96,12 @@ export const LocationList: FC = () => {
           title: 'Parent',
           dataIndex: 'parentLocationId',
           key: 'parentLocationId',
-          render: parentId =>
-            parentId ? (nameById.get(String(parentId)) ?? '—') : <Tag>Warehouse</Tag>,
+          render: (parentId, record) =>
+            parentId ? (
+              (record.parentName ?? nameById.get(String(parentId)) ?? '—')
+            ) : (
+              <Tag>Warehouse</Tag>
+            ),
         },
         {
           title: 'Status',

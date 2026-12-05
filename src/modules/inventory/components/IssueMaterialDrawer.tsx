@@ -149,6 +149,7 @@ const IssueMaterialDrawerInner: FC<IssueMaterialDrawerProps> = ({
           store_location_id: Number(row.locationId),
           batch_no: row.batchNo || undefined,
           heat_no: row.heatNo || undefined,
+          serial_no: row.serialNo || undefined,
           issued_qty: qty,
         })),
       })

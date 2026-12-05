@@ -1,5 +1,5 @@
 import { apiRequest } from '@/api/client'
-import type { ApiEnvelope } from '@/types/api'
+import type { ApiEnvelope, PaginatedEnvelope } from '@/types/api'
 import type { ApiJobCardChallanRequest, CreateChallanRequestPayload } from '@/types/api/production'
 
 export function listChallanRequestsForJobCard(
@@ -18,8 +18,17 @@ export function createChallanRequest(
   })
 }
 
-export function listPendingChallanRequests(): Promise<ApiEnvelope<ApiJobCardChallanRequest[]>> {
-  return apiRequest('/api/v1/challan-requests/pending')
+/** Paged on ERP-BE, oldest first; `search` matches job card no., item and process. */
+export function listPendingChallanRequests(
+  params: { page?: number; perPage?: number; search?: string } = {},
+): Promise<PaginatedEnvelope<ApiJobCardChallanRequest>> {
+  return apiRequest('/api/v1/challan-requests/pending', {
+    query: {
+      page: params.page ?? 1,
+      per_page: params.perPage ?? 20,
+      ...(params.search ? { search: params.search } : {}),
+    },
+  })
 }
 
 export function deleteChallanRequest(requestId: number): Promise<void> {

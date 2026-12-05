@@ -1,9 +1,16 @@
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  keepPreviousData,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import {
   approveRejectionReview,
   createRejectionReason,
   createRejectionReview,
   deleteRejectionReason,
+  listPendingRejectionGroups,
   listPendingRejections,
   listRejectionReasons,
   listRejectionReviews,
@@ -12,13 +19,19 @@ import {
 } from '@/api/rejections'
 import type { RejectionReasonFilters } from '@/api/rejections'
 import type {
+  ApiPendingRejectionGroup,
   ApiRejection,
   ApiRejectionReason,
   ApiRejectionReview,
   CreateRejectionReviewPayload,
   RejectionReasonPayload,
 } from '@/types/api/production'
-import type { Rejection, RejectionReason, RejectionReview } from '@/types/production'
+import type {
+  Rejection,
+  RejectionJobCardGroup,
+  RejectionReason,
+  RejectionReview,
+} from '@/types/production'
 import type { LookupOptions } from '@/hooks/usePagedLookup'
 
 const DECISION_FROM_API: Record<number, RejectionReview['decision']> = {
@@ -88,12 +101,46 @@ function toRejectionReason(api: ApiRejectionReason): RejectionReason {
   }
 }
 
-export function usePendingRejections() {
+/** One page of pending rejections, searched and paged on ERP-BE. */
+export function usePendingRejectionsPage(page: number, perPage: number, search?: string) {
   const query = useQuery({
-    queryKey: ['rejections', 'pending'],
-    queryFn: async () => (await listPendingRejections()).data,
+    queryKey: ['rejections', 'pending', 'page', page, perPage, search ?? ''],
+    queryFn: () => listPendingRejections({ page, perPage, search }),
+    placeholderData: keepPreviousData,
   })
-  return { data: (query.data ?? []).map(toRejection), isLoading: query.isLoading }
+  return {
+    data: (query.data?.data ?? []).map(toRejection),
+    meta: query.data?.meta,
+    isLoading: query.isLoading,
+  }
+}
+
+function toRejectionGroup(api: ApiPendingRejectionGroup): RejectionJobCardGroup {
+  return {
+    jobCardId: String(api.job_card_id),
+    jobCardNumber: api.job_card_number ?? String(api.job_card_id),
+    jobCardDate: api.job_card_date ?? undefined,
+    orderedQty: api.ordered_qty != null ? Number(api.ordered_qty) : undefined,
+    itemName: api.item_name ?? undefined,
+    partyName: api.party_name ?? undefined,
+    processNames: api.process_names,
+    rejectedQtyTotal: Number(api.total_rejected_qty),
+    pendingQtyTotal: Number(api.total_pending_qty),
+  }
+}
+
+/** One page of job cards with pending rejections, grouped, searched and paged on ERP-BE. */
+export function usePendingRejectionGroups(page: number, perPage: number, search?: string) {
+  const query = useQuery({
+    queryKey: ['rejections', 'pending', 'groups', page, perPage, search ?? ''],
+    queryFn: () => listPendingRejectionGroups({ page, perPage, search }),
+    placeholderData: keepPreviousData,
+  })
+  return {
+    data: (query.data?.data ?? []).map(toRejectionGroup),
+    meta: query.data?.meta,
+    isLoading: query.isLoading,
+  }
 }
 
 export function useRejectionsForJobCard(jobCardId: string | undefined) {

@@ -12,10 +12,6 @@ import type {
   SelectSupplierPayload,
 } from '@/types/api/procurement'
 
-export function listPurchaseEnquiries(): Promise<PaginatedEnvelope<ApiPurchaseEnquiry>> {
-  return apiRequest('/api/v1/purchase-enquiries', { query: { per_page: 100 } })
-}
-
 export function getPurchaseEnquiry(id: number): Promise<ApiEnvelope<ApiPurchaseEnquiry>> {
   return apiRequest(`/api/v1/purchase-enquiries/${id}`)
 }
@@ -82,6 +78,19 @@ export function listPurchaseEnquiryItems(
       page: params.page ?? 1,
       per_page: params.perPage ?? 20,
       ...(params.status ? { status: params.status } : {}),
+      ...(params.search ? { search: params.search } : {}),
+    },
+  })
+}
+
+/** Enquiry lines per enquiry status (lowercase keys, plus `all`), with the same
+ *  search and dates as the listing but never its status filter. */
+export function getPurchaseEnquiryItemCounts(
+  params: Pick<ItemListParams, 'search' | 'fromDate' | 'toDate'> = {},
+): Promise<ApiEnvelope<Record<string, number>>> {
+  return apiRequest('/api/v1/purchase-enquiry-items/counts', {
+    query: {
+      ...dateRangeQuery(params),
       ...(params.search ? { search: params.search } : {}),
     },
   })

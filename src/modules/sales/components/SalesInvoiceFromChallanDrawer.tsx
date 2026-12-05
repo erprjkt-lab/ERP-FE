@@ -41,21 +41,30 @@ const SalesInvoiceFromChallanDrawerInner: FC<SalesInvoiceFromChallanDrawerProps>
   const [edits, setEdits] = useState<Record<string, LineEdit>>({})
 
   // The BE derives the invoice header (customer, GST) from the challan lines,
-  // so this only needs the dispatched lines that still have something to bill.
-  const { data: challanLines, isLoading } = useDeliveryChallanItems({
+  // so this only needs the dispatched lines that still have something to bill —
+  // narrowed to those on ERP-BE (`pending_billing`), not after they arrive.
+  // ponytail: the customer list comes from the newest 200 billable lines; a
+  // customer whose lines are all older than that won't be listed until then.
+  const { data: billableLines, isLoading } = useDeliveryChallanItems({
     status: 'DISPATCHED',
+    pendingBilling: true,
     perPage: 200,
   })
+  // One invoice belongs to one customer, so its lines are loaded for that
+  // customer alone — none of them crowded out by other customers' lines.
+  const { data: partyLines, isFetching: loadingPartyLines } = useDeliveryChallanItems(
+    { status: 'DISPATCHED', pendingBilling: true, partyId, perPage: 200 },
+    !!partyId,
+  )
   const { mutateAsync: createInvoice, isPending } = useCreateSalesInvoiceFromChallan()
 
-  const pendingLines = challanLines.filter(line => line.dispatchQty - line.billedQty > 0.0001)
-
-  // One invoice belongs to one customer, so picking lines is scoped to a party.
   const partyOptions = Array.from(
-    new Map(pendingLines.map(l => [l.partyId, l.partyName ?? l.partyId])).entries(),
+    new Map(billableLines.map(l => [l.partyId, l.partyName ?? l.partyId])).entries(),
   ).map(([value, label]) => ({ value, label }))
 
-  const visibleLines = partyId ? pendingLines.filter(l => l.partyId === partyId) : []
+  // Filtered by customer as well: while another customer's lines load, the
+  // previous customer's stay in the cache and must not be billable here.
+  const visibleLines = partyId ? partyLines.filter(l => l.partyId === partyId) : []
 
   const setEdit = (id: string, patch: Partial<LineEdit>) =>
     setEdits(prev => ({ ...prev, [id]: { ...(prev[id] ?? { qty: 0 }), ...patch } }))
@@ -183,6 +192,7 @@ const SalesInvoiceFromChallanDrawerInner: FC<SalesInvoiceFromChallanDrawerProps>
               <Select
                 placeholder="Pick the customer whose challans to bill"
                 options={partyOptions}
+                loading={isLoading}
                 value={partyId}
                 onChange={value => {
                   setPartyId(value)
@@ -216,7 +226,7 @@ const SalesInvoiceFromChallanDrawerInner: FC<SalesInvoiceFromChallanDrawerProps>
               columns={columns}
               dataSource={visibleLines}
               rowKey="id"
-              loading={isLoading}
+              loading={loadingPartyLines}
               pagination={false}
               size="small"
               locale={{ emptyText: 'No unbilled challan lines for this customer.' }}

@@ -11,6 +11,8 @@ import type {
 export interface CustomerComplaintListParams {
   status?: number | null
   partyId?: string | null
+  /** Complaint no., customer or item name/code. */
+  search?: string
   page?: number
   perPage?: number
 }
@@ -24,6 +26,7 @@ export function listCustomerComplaints(
       per_page: params.perPage ?? 100,
       ...(params.status !== null && params.status !== undefined ? { status: params.status } : {}),
       ...(params.partyId ? { party_id: params.partyId } : {}),
+      ...(params.search ? { search: params.search } : {}),
     },
   })
 }

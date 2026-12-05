@@ -103,11 +103,11 @@ function toCreatePayload(input: CustomerInput): CreatePartyPayload {
 export function useCustomers(
   page = 1,
   perPage = 100,
-  { search, enabled = true }: LookupOptions = {},
+  { search, enabled = true, activeOnly = false }: LookupOptions & { activeOnly?: boolean } = {},
 ) {
   const query = useQuery({
-    queryKey: ['customers', page, perPage, search ?? ''],
-    queryFn: () => listCustomers(page, perPage, search),
+    queryKey: ['customers', page, perPage, search ?? '', activeOnly],
+    queryFn: () => listCustomers(page, perPage, search, activeOnly),
     // Keeps the current page on screen while the next one loads.
     placeholderData: keepPreviousData,
     enabled,

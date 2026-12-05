@@ -6,7 +6,7 @@ import {
   getDeliveryChallansForOrder,
   listDeliveryChallanItems,
 } from '@/api/deliveryChallans'
-import type { ItemListParams } from '@/types/api'
+import type { DeliveryChallanItemListParams } from '@/api/deliveryChallans'
 import type {
   ApiDeliveryChallan,
   ApiDeliveryChallanItemRow,
@@ -177,11 +177,15 @@ function toDeliveryChallanItemRow(api: ApiDeliveryChallanItemRow): DeliveryChall
 }
 
 // Item-wise (one row per line) listing — server-side paginated.
-export function useDeliveryChallanItems(params: ItemListParams = {}) {
+export function useDeliveryChallanItems(
+  params: DeliveryChallanItemListParams = {},
+  enabled = true,
+) {
   const query = useQuery({
     queryKey: ['delivery-challans', 'items', params],
     queryFn: () => listDeliveryChallanItems(params),
     placeholderData: keepPreviousData,
+    enabled,
   })
   return {
     data: (query.data?.data ?? []).map(toDeliveryChallanItemRow),

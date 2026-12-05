@@ -258,6 +258,7 @@ export interface StoreLocation {
   code: string
   name: string
   parentLocationId: string | null
+  parentName?: string
   /** >0 marks a backend-generated row: locked from edit, deactivate and delete. */
   locationType: number
   isActive: boolean

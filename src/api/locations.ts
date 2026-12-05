@@ -6,9 +6,15 @@ export function listLocations(
   page = 1,
   perPage = 100,
   search?: string,
+  activeOnly = false,
 ): Promise<PaginatedEnvelope<ApiLocation>> {
   return apiRequest('/api/v1/locations', {
-    query: { page, per_page: perPage, ...(search ? { search } : {}) },
+    query: {
+      page,
+      per_page: perPage,
+      ...(search ? { search } : {}),
+      ...(activeOnly ? { active_only: 1 } : {}),
+    },
   })
 }
 

@@ -4,7 +4,7 @@ import {
   createPurchaseEnquiryManual,
   getPurchaseEnquiry,
   getQuotationComparison,
-  listPurchaseEnquiries,
+  getPurchaseEnquiryItemCounts,
   listPurchaseEnquiryItems,
   updatePurchaseEnquiry,
 } from '@/api/purchaseEnquiries'
@@ -148,14 +148,6 @@ function toUpdatePayload(input: Partial<PurchaseEnquiryManualInput>): PurchaseEn
     supplier_ids: input.suppliers?.map(s => Number(s.supplierId)),
     items: input.items?.map(toItemPayload),
   }
-}
-
-export function usePurchaseEnquiries() {
-  const query = useQuery({
-    queryKey: ['purchase-enquiries'],
-    queryFn: async () => (await listPurchaseEnquiries()).data,
-  })
-  return { data: (query.data ?? []).map(toPurchaseEnquiry), isLoading: query.isLoading }
 }
 
 export function usePurchaseEnquiry(id: string | undefined) {
@@ -372,6 +364,18 @@ function toPurchaseEnquiryItemRow(api: ApiPurchaseEnquiryItemRow): PurchaseEnqui
 }
 
 // Item-wise (one row per line) listing — server-side paginated.
+/** Quick-filter counts per enquiry status, counted on ERP-BE across every line. */
+export function usePurchaseEnquiryItemCounts(
+  params: Pick<ItemListParams, 'search' | 'fromDate' | 'toDate'> = {},
+) {
+  const query = useQuery({
+    queryKey: ['purchase-enquiries', 'items', 'counts', params],
+    queryFn: async () => (await getPurchaseEnquiryItemCounts(params)).data,
+    placeholderData: keepPreviousData,
+  })
+  return query.data ?? {}
+}
+
 export function usePurchaseEnquiryItems(params: ItemListParams = {}) {
   const query = useQuery({
     queryKey: ['purchase-enquiries', 'items', params],

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   createChallanRequest,
   deleteChallanRequest,
@@ -36,15 +36,26 @@ export function useChallanRequestsForJobCard(jobCardId: string | undefined) {
   return { ...query, data: query.data ?? [], isLoading: query.isLoading }
 }
 
-export function usePendingChallanRequests() {
+/** One page of pending requests, searched and paged on ERP-BE. */
+export function usePendingChallanRequests(
+  params: { page?: number; perPage?: number; search?: string } = {},
+  enabled = true,
+) {
   const query = useQuery({
-    queryKey: ['production', 'challanRequests', 'pending'],
-    queryFn: async () => (await listPendingChallanRequests()).data.map(toChallanRequest),
+    queryKey: ['production', 'challanRequests', 'pending', params],
+    queryFn: () => listPendingChallanRequests(params),
+    placeholderData: keepPreviousData,
+    enabled,
     // Shared screen: pick up other users' changes every minute while the tab is
     // visible (react-query pauses the interval for hidden tabs).
     refetchInterval: 60_000,
   })
-  return { ...query, data: query.data ?? [], isLoading: query.isLoading }
+  return {
+    data: (query.data?.data ?? []).map(toChallanRequest),
+    total: query.data?.meta?.total ?? 0,
+    isLoading: query.isLoading,
+    isFetching: query.isFetching,
+  }
 }
 
 export function useCreateChallanRequest(jobCardId: string | undefined) {

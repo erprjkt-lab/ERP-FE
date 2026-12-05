@@ -8,8 +8,8 @@ import { getErrorMessage } from '@/api/client'
 import { FormDrawer } from '@/components/ui/FormDrawer'
 import { FormField } from '@/components/ui/FormField'
 import { FormSection } from '@/components/ui/FormSection'
-import { useCustomers } from '@/modules/masters/hooks/useCustomers'
-import { useLocations } from '@/modules/inventory/hooks/useLocations'
+import { useActiveLocations } from '@/modules/inventory/hooks/useLocations'
+import { useSalesCustomers } from '@/modules/sales/hooks/useSalesCustomers'
 import { useProcurementItems } from '@/modules/procurement/hooks/useProcurementItems'
 import type { CustomerComplaint } from '@/types/quality'
 import {
@@ -40,10 +40,10 @@ const CustomerComplaintFormDrawerInner: FC<CustomerComplaintFormDrawerProps> = (
   const [form] = Form.useForm()
   const isEdit = !!complaint
 
-  const { data: customers, select: customersSelect } = usePagedLookup(useCustomers, {
+  const { data: customers, select: customersSelect } = usePagedLookup(useSalesCustomers, {
     saved: savedLabels([[complaint?.partyId, complaint?.partyName]]),
   })
-  const { data: locations, select: locationsSelect } = usePagedLookup(useLocations, {
+  const { data: locations, select: locationsSelect } = usePagedLookup(useActiveLocations, {
     saved: savedLabels([[complaint?.returnLocationId, complaint?.returnLocationName]]),
   })
   const { data: items, select: itemsSelect } = useProcurementItems(
@@ -124,9 +124,7 @@ const CustomerComplaintFormDrawerInner: FC<CustomerComplaintFormDrawerProps> = (
 
   const customerOptions = customers.map(c => ({ label: `${c.code} — ${c.name}`, value: c.id }))
   const itemOptions = items.map(i => ({ label: `${i.code} — ${i.name}`, value: i.id }))
-  const locationOptions = locations
-    .filter(l => l.isActive)
-    .map(l => ({ label: `${l.code} — ${l.name}`, value: l.id }))
+  const locationOptions = locations.map(l => ({ label: `${l.code} — ${l.name}`, value: l.id }))
 
   return (
     <FormDrawer

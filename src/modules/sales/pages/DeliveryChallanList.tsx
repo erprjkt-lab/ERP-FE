@@ -1,10 +1,11 @@
 import { EyeOutlined, PlusOutlined, StopOutlined } from '@ant-design/icons'
-import { App, Button, Card, Col, Row, Select } from 'antd'
+import { App, Button, Card, Col, Input, Row, Select } from 'antd'
 import type { TableColumnsType } from 'antd'
 import type { FC } from 'react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { usePagePermission } from '@/hooks/usePagePermission'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { getErrorMessage } from '@/api/client'
 import { DateRangeFilter } from '@/components/ui/DateRangeFilter'
 import type { DateRangeParams } from '@/api/dateRange'
@@ -110,6 +111,14 @@ export const DeliveryChallanList: FC = () => {
   const setStatus = useSalesStore(s => s.setStatus)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
+  // Searched on ERP-BE; a new term starts at page 1.
+  const [searchInput, setSearchInput] = useState('')
+  const search = useDebouncedValue(searchInput.trim(), 300)
+  const [lastSearch, setLastSearch] = useState(search)
+  if (lastSearch !== search) {
+    setLastSearch(search)
+    setPage(1)
+  }
   const [drawerOpen, setDrawerOpen] = useState(false)
   const pdf = usePdfDownload()
   const [cancellingId, setCancellingId] = useState<string>()
@@ -121,7 +130,13 @@ export const DeliveryChallanList: FC = () => {
     meta,
     isLoading,
     isFetching,
-  } = useDeliveryChallanItems({ page, perPage: pageSize, status, ...dates })
+  } = useDeliveryChallanItems({
+    page,
+    perPage: pageSize,
+    status,
+    search: search || undefined,
+    ...dates,
+  })
   const { mutateAsync: runCancel } = useCancelDeliveryChallan()
 
   const handleStatusChange = (value: string | null) => {
@@ -192,6 +207,14 @@ export const DeliveryChallanList: FC = () => {
               allowClear
               style={{ width: '100%' }}
               options={STATUS_OPTIONS}
+            />
+          </Col>
+          <Col xs={24} sm={12} md={7}>
+            <Input.Search
+              placeholder="Search by challan no., item or customer..."
+              value={searchInput}
+              onChange={e => setSearchInput(e.target.value)}
+              allowClear
             />
           </Col>
           {status && (

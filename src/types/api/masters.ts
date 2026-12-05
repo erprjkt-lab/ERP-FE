@@ -99,6 +99,8 @@ export interface ApiItemCategory {
   name: string
   code: string | null
   parent_id: number | null
+  /** Sent by ERP-BE 913e6af onward. */
+  parent_name?: string | null
   is_final: boolean
   status: number
   created_at?: string
@@ -310,6 +312,8 @@ export interface ApiLocation {
   code: string
   name: string
   parent_location_id: number | null
+  /** Sent by ERP-BE 913e6af onward. */
+  parent_name?: string | null
   location_type: number
   is_active: boolean
   created_at: string | null
