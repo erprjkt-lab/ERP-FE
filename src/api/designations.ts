@@ -9,8 +9,11 @@ import type {
 export function listDesignations(
   page = 1,
   perPage = 100,
+  search?: string,
 ): Promise<PaginatedEnvelope<ApiDesignation>> {
-  return apiRequest('/api/v1/designations', { query: { page, per_page: perPage } })
+  return apiRequest('/api/v1/designations', {
+    query: { page, per_page: perPage, ...(search ? { search } : {}) },
+  })
 }
 
 export function getDesignation(id: number): Promise<ApiEnvelope<ApiDesignation>> {

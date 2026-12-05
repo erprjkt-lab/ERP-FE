@@ -50,7 +50,7 @@ export const EmployeeDetail: FC = () => {
     <div>
       <PageHeader
         title={employee.fullName}
-        subtitle={`${employee.employeeId} · ${employee.designation?.title ?? ''}`}
+        subtitle={`${employee.employeeId} · ${employee.designationName ?? ''}`}
         breadcrumbs={[
           { label: 'HR', href: '/hr' },
           { label: 'Employees', href: '/hr/employees' },
@@ -113,13 +113,13 @@ export const EmployeeDetail: FC = () => {
                       </Descriptions.Item>
                       <Descriptions.Item label="Role">{employee.role ?? '—'}</Descriptions.Item>
                       <Descriptions.Item label="Department">
-                        {employee.department?.name ?? '—'}
+                        {employee.departmentName ?? '—'}
                       </Descriptions.Item>
                       <Descriptions.Item label="Designation">
-                        {employee.designation?.title ?? '—'}
+                        {employee.designationName ?? '—'}
                       </Descriptions.Item>
                       <Descriptions.Item label="Shift">
-                        {employee.shift?.name ?? '—'}
+                        {employee.shiftName ?? '—'}
                       </Descriptions.Item>
                       <Descriptions.Item label="Join Date">
                         {formatDateTime(employee.joinDate)}

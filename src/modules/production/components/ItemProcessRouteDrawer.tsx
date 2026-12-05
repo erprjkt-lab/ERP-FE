@@ -15,6 +15,8 @@ import { useFinishedGood } from '@/modules/masters/hooks/useFinishedGoods'
 import { useDefineItemProcessRoute, useItemProcessRoute } from '../hooks/useItemProcessRoute'
 import { useProcesses } from '../hooks/useProcesses'
 import { deferMount } from '@/components/ui/deferMount'
+import { savedLabels, usePagedLookup } from '@/hooks/usePagedLookup'
+import type { LookupSelectProps } from '@/hooks/usePagedLookup'
 
 interface StepFormValue {
   processId?: string
@@ -27,6 +29,8 @@ interface SortableStepRowProps {
   index: number
   fieldName: number
   processOptions: { label: string; value: string }[]
+  /** Search, "Load more" and pick memory for the dropdown fed by processOptions. */
+  processesSelect?: LookupSelectProps
   onRemove: () => void
 }
 
@@ -38,6 +42,7 @@ const SortableStepRow: FC<SortableStepRowProps> = ({
   index,
   fieldName,
   processOptions,
+  processesSelect,
   onRemove,
 }) => {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -74,6 +79,7 @@ const SortableStepRow: FC<SortableStepRowProps> = ({
           name={[fieldName, 'processId']}
           fieldType="select"
           placeholder="Select process"
+          {...processesSelect}
           options={processOptions}
           rules={[{ required: true, message: 'Process is required' }]}
           style={{ marginBottom: 0 }}
@@ -106,16 +112,19 @@ const ItemProcessRouteDrawerInner: FC<ItemProcessRouteDrawerProps> = ({
   itemId,
 }) => {
   const { message } = App.useApp()
-  // ERP-BE registers no rbac module for ItemProcessRouteController, so the
-  // closest governed owner of an item's production definition — item-bom, which
-  // also backs this screen's route — gates the save. Flagged as a BE gap.
-  const { canWrite: canSave } = useModulePermission('item-bom')
+  // ERP-BE saves a route for either `write item-process-routes` or
+  // `write item-bom` (ItemProcessRouteController), so either one shows Save.
+  const { canWrite: canWriteBom } = useModulePermission('item-bom')
+  const { canWrite: canWriteRoutes } = useModulePermission('item-process-routes')
+  const canSave = canWriteBom || canWriteRoutes
   const [form] = Form.useForm<{ steps: StepFormValue[] }>()
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
 
   const { data: finishedGood } = useFinishedGood(itemId)
-  const { data: processes = [] } = useProcesses()
   const { data: steps, isLoading, error } = useItemProcessRoute(itemId)
+  const { data: processes, select: processesSelect } = usePagedLookup(useProcesses, {
+    saved: savedLabels(steps.map(step => [step.processId, step.processName])),
+  })
   const { mutateAsync: defineRoute, isPending: saving } = useDefineItemProcessRoute(itemId)
 
   const processOptions = processes.map(p => ({ label: p.processName, value: p.id }))
@@ -244,6 +253,7 @@ const ItemProcessRouteDrawerInner: FC<ItemProcessRouteDrawerProps> = ({
                             index={index}
                             fieldName={field.name}
                             processOptions={processOptions}
+                            processesSelect={processesSelect}
                             onRemove={() => remove(field.name)}
                           />
                         ))}

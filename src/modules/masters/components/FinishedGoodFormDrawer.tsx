@@ -19,6 +19,7 @@ import { useUoms } from '../hooks/useUoms'
 import type { FinishedGoodInput } from '../store/mastersStore'
 import { getErrorMessage } from '@/api/client'
 import { deferMount } from '@/components/ui/deferMount'
+import { savedLabels, usePagedLookup } from '@/hooks/usePagedLookup'
 
 export interface FinishedGoodFormDrawerProps {
   open: boolean
@@ -37,11 +38,22 @@ const FinishedGoodFormDrawerInner: FC<FinishedGoodFormDrawerProps> = ({
   const isEdit = !!finishedGoodId
 
   const { data: finishedGood, isLoading: loadingRecord } = useFinishedGood(finishedGoodId)
-  const { data: customers = [] } = useCustomers()
-  const { data: categories = [] } = useItemCategories()
-  const { data: uoms = [] } = useUoms()
-  const { hsnCodeOptions, onValuesChange: autofillGst } = useHsnGstAutofill(form)
-  const { data: materialGrades = [] } = useMaterialGrades()
+  const { data: customers, select: customersSelect } = usePagedLookup(useCustomers, {
+    saved: savedLabels([[finishedGood?.customerId, finishedGood?.customerName]]),
+  })
+  const { data: categories, select: categoriesSelect } = usePagedLookup(useItemCategories, {
+    saved: savedLabels([[finishedGood?.categoryId, finishedGood?.category]]),
+  })
+  const { data: uoms, select: uomsSelect } = usePagedLookup(useUoms, {
+    saved: savedLabels([
+      [finishedGood?.uomId, finishedGood?.uom],
+      [finishedGood?.alternateUomId, finishedGood?.alternateUom],
+    ]),
+  })
+  const { hsnCodeOptions, hsnSelect, onValuesChange: autofillGst } = useHsnGstAutofill(form)
+  const { data: materialGrades, select: materialGradesSelect } = usePagedLookup(useMaterialGrades, {
+    saved: savedLabels([[finishedGood?.materialGradeId, finishedGood?.materialGrade]]),
+  })
   const { mutateAsync: createFinishedGood, isPending: creating } = useCreateFinishedGood()
   const { mutateAsync: updateFinishedGood, isPending: updating } = useUpdateFinishedGood()
 
@@ -172,6 +184,7 @@ const FinishedGoodFormDrawerInner: FC<FinishedGoodFormDrawerProps> = ({
               label="Category"
               name="categoryId"
               fieldType="select"
+              {...categoriesSelect}
               options={categoryOptions}
               rules={[{ required: true, message: 'Category is required' }]}
             />
@@ -180,6 +193,7 @@ const FinishedGoodFormDrawerInner: FC<FinishedGoodFormDrawerProps> = ({
               label="UOM"
               name="uomId"
               fieldType="select"
+              {...uomsSelect}
               options={uomOptions}
               rules={[{ required: true, message: 'UOM is required' }]}
             />
@@ -187,12 +201,14 @@ const FinishedGoodFormDrawerInner: FC<FinishedGoodFormDrawerProps> = ({
               label="Alternate UOM"
               name="alternateUomId"
               fieldType="select"
+              {...uomsSelect}
               options={uomOptions}
             />
             <FormField
               label="HSN Code"
               name="hsnCode"
               fieldType="select"
+              {...hsnSelect}
               options={hsnCodeOptions}
             />
             <FormField label="GST %" name="gstPercent" fieldType="number" />
@@ -233,6 +249,7 @@ const FinishedGoodFormDrawerInner: FC<FinishedGoodFormDrawerProps> = ({
               label="Customer"
               name="customerId"
               fieldType="select"
+              {...customersSelect}
               options={customerOptions}
             />
             <FormField label="Customer Part No" name="customerPartNo" />
@@ -250,6 +267,7 @@ const FinishedGoodFormDrawerInner: FC<FinishedGoodFormDrawerProps> = ({
               label="Material Grade"
               name="materialGradeId"
               fieldType="select"
+              {...materialGradesSelect}
               options={materialGradeOptions}
             />
             <FormField label="Weight (kg)" name="weight" fieldType="number" />

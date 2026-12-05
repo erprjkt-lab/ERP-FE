@@ -1,43 +1,36 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Card, Select } from 'antd'
 import type { TableColumnsType } from 'antd'
 import { useProcurementItems } from '@/modules/procurement/hooks/useProcurementItems'
 import { DataTable } from '@/components/ui/DataTable'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { useLocations } from '../hooks/useLocations'
 import { useStockBalance, type StockBalanceRow } from '../hooks/useStockBalance'
 
-function getColumns(locationNameById: Map<string, string>): TableColumnsType<StockBalanceRow> {
-  return [
-    {
-      title: 'Location',
-      dataIndex: 'locationId',
-      key: 'locationId',
-      render: (locationId: string) => locationNameById.get(locationId) ?? locationId,
-    },
-    { title: 'Batch No', dataIndex: 'batchNo', key: 'batchNo' },
-    { title: 'Heat No', dataIndex: 'heatNo', key: 'heatNo' },
-    { title: 'Serial No', dataIndex: 'serialNo', key: 'serialNo' },
-    { title: 'Qty', dataIndex: 'qty', key: 'qty', align: 'right' },
-    {
-      title: 'Avg Rate',
-      dataIndex: 'avgRate',
-      key: 'avgRate',
-      align: 'right',
-      render: (rate: number | null) => (rate != null ? rate.toFixed(2) : '—'),
-    },
-  ]
-}
+const columns: TableColumnsType<StockBalanceRow> = [
+  {
+    title: 'Location',
+    dataIndex: 'locationName',
+    key: 'locationId',
+  },
+  { title: 'Batch No', dataIndex: 'batchNo', key: 'batchNo' },
+  { title: 'Heat No', dataIndex: 'heatNo', key: 'heatNo' },
+  { title: 'Serial No', dataIndex: 'serialNo', key: 'serialNo' },
+  { title: 'Qty', dataIndex: 'qty', key: 'qty', align: 'right' },
+  {
+    title: 'Avg Rate',
+    dataIndex: 'avgRate',
+    key: 'avgRate',
+    align: 'right',
+    render: (rate: number | null) => (rate != null ? rate.toFixed(2) : '—'),
+  },
+]
 
 export function StockBalance() {
   const [itemId, setItemId] = useState<string | undefined>(undefined)
   // The picker labels options with code and name only, so skip resolving uom,
   // category and material-grade names — three master fetches this page never shows.
-  const { data: items, isLoading: loadingItems } = useProcurementItems(false)
-  const { data: locations } = useLocations()
+  const { data: items, isLoading: loadingItems, select: itemsSelect } = useProcurementItems(false)
   const { data: rows, isLoading: loadingBalance } = useStockBalance(itemId)
-
-  const locationNameById = useMemo(() => new Map(locations.map(l => [l.id, l.name])), [locations])
 
   return (
     <>
@@ -57,13 +50,14 @@ export function StockBalance() {
           filterOption={(input, option) =>
             (option?.label as string).toLowerCase().includes(input.toLowerCase())
           }
+          {...itemsSelect}
           options={items.map(item => ({
             value: item.id,
             label: `${item.code} — ${item.name}`,
           }))}
         />
         <DataTable<StockBalanceRow>
-          columns={getColumns(locationNameById)}
+          columns={columns}
           dataSource={rows}
           rowKey={row => `${row.locationId}-${row.batchNo}-${row.heatNo}-${row.serialNo}`}
           loading={loadingBalance}

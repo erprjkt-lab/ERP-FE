@@ -6,7 +6,6 @@ import { useEffect, useState } from 'react'
 import { getErrorMessage } from '@/api/client'
 import { FormDrawer } from '@/components/ui/FormDrawer'
 import { FormSection } from '@/components/ui/FormSection'
-import { loadMoreRender } from '@/components/ui/loadMoreRender'
 import { useProcurementItems } from '@/modules/procurement/hooks/useProcurementItems'
 import type { StockAdjustmentReason } from '@/types/inventory'
 import { STOCK_ADJUSTMENT_REASON_OPTIONS, STOCK_ADJUSTMENT_STATUS_BADGE } from '../constants'
@@ -17,8 +16,10 @@ import {
   useUpdateStockAdjustment,
 } from '../hooks/useStockAdjustments'
 import { useLocations } from '../hooks/useLocations'
+import { useStockBalances } from '../hooks/useStockBalance'
 import { ItemLotAllocator, lotKey, parseLotKey } from './ItemLotAllocator'
 import { deferMount } from '@/components/ui/deferMount'
+import { savedItemLabels, savedLabels, usePagedLookup } from '@/hooks/usePagedLookup'
 
 interface AdjustmentFormValues {
   adjustmentDate: dayjs.Dayjs
@@ -49,9 +50,16 @@ const StockAdjustmentFormDrawerInner: FC<StockAdjustmentFormDrawerProps> = ({
   const [qtyByItem, setQtyByItem] = useState<Record<string, Record<string, number>>>({})
   const [pendingItemId, setPendingItemId] = useState<string>()
 
-  const { data: items, loadMore: loadMoreItems, hasMore: hasMoreItems } = useProcurementItems()
-  const { data: locations } = useLocations()
   const { data: existing, isLoading: loadingRecord } = useStockAdjustment(adjustmentId)
+  const { data: items, select: itemsSelect } = useProcurementItems(
+    false,
+    true,
+    undefined,
+    savedItemLabels(existing?.items),
+  )
+  const { data: locations, select: locationsSelect } = usePagedLookup(useLocations, {
+    saved: savedLabels([[existing?.locationId, existing?.locationName]]),
+  })
   const { mutateAsync: createAdjustment, isPending: creating } = useCreateStockAdjustment()
   const { mutateAsync: updateAdjustment, isPending: updating } = useUpdateStockAdjustment()
 
@@ -99,7 +107,7 @@ const StockAdjustmentFormDrawerInner: FC<StockAdjustmentFormDrawerProps> = ({
         locationId: existing?.locationId ?? '',
         batchNo: item.batchNo ?? 'GENERAL',
         heatNo: item.heatNo ?? 'NA',
-        serialNo: 'NA',
+        serialNo: item.serialNo ?? 'NA',
       })
       quantities[item.itemId] = { ...quantities[item.itemId], [key]: item.physicalQty }
     }
@@ -143,13 +151,14 @@ const StockAdjustmentFormDrawerInner: FC<StockAdjustmentFormDrawerProps> = ({
     for (const itemId of countedItems) {
       const item = items.find(i => i.id === itemId)
       for (const [key, physicalQty] of Object.entries(qtyByItem[itemId] ?? {})) {
-        const { batchNo, heatNo } = parseLotKey(key)
+        const { batchNo, heatNo, serialNo } = parseLotKey(key)
         itemRows.push({
           itemId,
           itemCode: item?.code,
           itemName: item?.name,
           batchNo,
           heatNo,
+          serialNo,
           physicalQty,
           remarks: undefined,
         })
@@ -171,7 +180,7 @@ const StockAdjustmentFormDrawerInner: FC<StockAdjustmentFormDrawerProps> = ({
 
     try {
       if (isEdit && adjustmentId) {
-        await updateAdjustment({ id: adjustmentId, payload })
+        await updateAdjustment({ id: adjustmentId, payload, updatedAt: existing?.updatedAt })
       } else {
         await createAdjustment(payload)
       }
@@ -183,6 +192,9 @@ const StockAdjustmentFormDrawerInner: FC<StockAdjustmentFormDrawerProps> = ({
   }
 
   const statusBadge = existing ? STOCK_ADJUSTMENT_STATUS_BADGE[existing.status] : undefined
+
+  // Every line's lots in one request rather than one per line.
+  const lots = useStockBalances(countedItems)
 
   return (
     <FormDrawer
@@ -228,6 +240,7 @@ const StockAdjustmentFormDrawerInner: FC<StockAdjustmentFormDrawerProps> = ({
                 >
                   <Select
                     placeholder="Select location"
+                    {...locationsSelect}
                     options={locationOptions}
                     showSearch
                     // Counted quantities are keyed by the lot they were entered
@@ -267,7 +280,7 @@ const StockAdjustmentFormDrawerInner: FC<StockAdjustmentFormDrawerProps> = ({
                   value={pendingItemId}
                   onChange={setPendingItemId}
                   options={itemOptions}
-                  popupRender={loadMoreRender(hasMoreItems, loadMoreItems)}
+                  {...itemsSelect}
                   showSearch
                   allowClear
                   filterOption={(input, option) =>
@@ -311,6 +324,8 @@ const StockAdjustmentFormDrawerInner: FC<StockAdjustmentFormDrawerProps> = ({
                   <ItemLotAllocator
                     key={itemId}
                     itemId={itemId}
+                    rows={lots.rowsFor(itemId)}
+                    loadingRows={lots.isLoadingFor(itemId)}
                     title={item ? `${item.code} — ${item.name}` : itemId}
                     locationId={locationId}
                     stockLabel="System Qty"

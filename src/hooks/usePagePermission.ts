@@ -60,7 +60,6 @@ export function resolveRoutePermissions(
  */
 const UNGOVERNED_MODULES = [
   'consumables',
-  'machines',
   'gauge-instruments',
   'packing-materials',
   'rejection-reasons',

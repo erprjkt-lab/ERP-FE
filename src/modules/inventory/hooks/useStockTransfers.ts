@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { DatedPageParams } from '@/api/openingStocks'
 import {
   createStockTransfer,
   deleteStockTransfer,
@@ -76,12 +77,17 @@ function toPayload(input: StockTransferInput): CreateStockTransferPayload {
   }
 }
 
-export function useStockTransfers() {
+export function useStockTransfers(params: DatedPageParams = {}) {
   const query = useQuery({
-    queryKey: ['stock-transfers'],
-    queryFn: async () => (await listStockTransfers()).data,
+    queryKey: ['stock-transfers', params],
+    queryFn: () => listStockTransfers(params),
+    placeholderData: keepPreviousData,
   })
-  return { data: (query.data ?? []).map(toStockTransfer), isLoading: query.isLoading }
+  return {
+    data: (query.data?.data ?? []).map(toStockTransfer),
+    meta: query.data?.meta,
+    isLoading: query.isLoading,
+  }
 }
 
 export function useStockTransfer(id: string | undefined) {

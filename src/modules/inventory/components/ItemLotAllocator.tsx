@@ -3,7 +3,6 @@ import { Button, Card, InputNumber } from 'antd'
 import type { TableColumnsType } from 'antd'
 import type { FC, ReactNode } from 'react'
 import { DataTable } from '@/components/ui/DataTable'
-import { useLocations } from '../hooks/useLocations'
 import { useStockBalance, type StockBalanceRow } from '../hooks/useStockBalance'
 
 /** ASCII unit separator. Batch/heat/serial are 100-char free text, so any
@@ -33,6 +32,10 @@ export function parseLotKey(key: string): {
 
 export interface ItemLotAllocatorProps {
   itemId: string
+  /** The item's lots, when the form already loaded every line's lots in one
+   *  request (useStockBalances). Left out, the allocator fetches its own. */
+  rows?: StockBalanceRow[]
+  loadingRows?: boolean
   title: ReactNode
   /** Scope to one store and drop the Location column — adjustments and
    *  transfers work within a single location. Leave unset to allocate across
@@ -55,6 +58,8 @@ export interface ItemLotAllocatorProps {
 /** One item's stock, lot by lot, with a number to fill in against each. */
 export const ItemLotAllocator: FC<ItemLotAllocatorProps> = ({
   itemId,
+  rows: givenRows,
+  loadingRows = false,
   title,
   locationId,
   stockLabel = 'Available Qty',
@@ -66,21 +71,18 @@ export const ItemLotAllocator: FC<ItemLotAllocatorProps> = ({
   extra,
   emptyText,
 }) => {
-  const { data: rows, isLoading } = useStockBalance(itemId)
-  const { data: locations } = useLocations()
-  const locationNameById = new Map(locations.map(l => [l.id, l.name]))
+  const own = useStockBalance(givenRows ? undefined : itemId)
+  const rows = givenRows ?? own.data
+  const isLoading = givenRows ? loadingRows : own.isLoading
 
   const lots = locationId ? rows.filter(row => row.locationId === locationId) : rows
 
   const columns: TableColumnsType<StockBalanceRow> = [
-    // Shown even when the list is scoped to one location — the name comes from
-    // the cached ['locations'] query the parent screens already load, so it
-    // costs no extra request.
+    // Shown even when the list is scoped to one location.
     {
       title: 'Location',
-      dataIndex: 'locationId',
+      dataIndex: 'locationName',
       key: 'locationId',
-      render: (id: string) => locationNameById.get(id) ?? id,
     },
     { title: 'Batch No', dataIndex: 'batchNo', key: 'batchNo' },
     { title: 'Heat No', dataIndex: 'heatNo', key: 'heatNo' },

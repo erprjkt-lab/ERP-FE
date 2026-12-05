@@ -4,7 +4,8 @@ import { SimpleMasterList } from '@/components/erp/SimpleMasterList'
 import { Drawer } from '@/components/ui/Drawer'
 import { FormField } from '@/components/ui/FormField'
 import { StatusBadge } from '@/components/ui/StatusBadge'
-import { useProcurementItems } from '@/modules/procurement/hooks/useProcurementItems'
+import { useFinishedGood } from '@/modules/masters/hooks/useFinishedGoods'
+import { useRawMaterial } from '@/modules/masters/hooks/useRawMaterials'
 import type { InspectionParamType, InspectionParameter } from '@/types/production'
 import { MASTER_STATUS_OPTIONS } from '../constants'
 import {
@@ -44,8 +45,10 @@ const InspectionParametersDrawerInner: FC<InspectionParametersDrawerProps> = ({
   itemId,
   rawMaterial = false,
 }) => {
-  const { data: items } = useProcurementItems()
-  const item = items.find(i => i.id === itemId)
+  // The one item, for the title — ERP-BE scopes each endpoint to its item type.
+  const { data: finishedGood } = useFinishedGood(rawMaterial ? undefined : itemId)
+  const { data: rawMaterialItem } = useRawMaterial(rawMaterial ? itemId : undefined)
+  const item = rawMaterial ? rawMaterialItem : finishedGood
   const { data: parameters = [], isLoading } = useInspectionParameters(itemId)
   const { data: routeSteps } = useItemProcessRoute(rawMaterial ? undefined : itemId)
   const { mutateAsync: createParameter } = useCreateInspectionParameter(itemId)

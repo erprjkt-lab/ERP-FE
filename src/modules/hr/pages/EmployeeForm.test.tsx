@@ -11,7 +11,6 @@ vi.mock('@/api/employees', () => ({
   createEmployee: vi.fn(),
   updateEmployee: vi.fn(),
   deleteEmployee: vi.fn(),
-  syncEmployeeRoles: vi.fn(),
 }))
 vi.mock('@/api/departments', () => ({
   listDepartments: vi.fn(),

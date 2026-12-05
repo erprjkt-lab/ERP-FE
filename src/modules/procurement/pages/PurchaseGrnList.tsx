@@ -10,13 +10,17 @@ import type { TableColumnsType } from 'antd'
 import type { FC } from 'react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { usePagePermission } from '@/hooks/usePagePermission'
 import { useModulePermission } from '@/store/permissionStore'
+import { DateRangeFilter } from '@/components/ui/DateRangeFilter'
+import type { DateRangeParams } from '@/api/dateRange'
 import { DataTable } from '@/components/ui/DataTable'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { IncomingInspectionDrawer } from '@/modules/quality/components/IncomingInspectionDrawer'
 import type { TableActionItem } from '@/components/ui'
+import { usePdfDownload, type PdfDownload } from '@/hooks/usePdfDownload'
 import type { GrnItemRow, GrnLineStatus } from '@/types/procurement'
 import { GrnFormDrawer } from '../components/GrnFormDrawer'
 import { GrnQcModal } from '../components/GrnQcModal'
@@ -40,6 +44,7 @@ interface RowActions {
   onEdit: (record: GrnItemRow) => void
   onIir: (record: GrnItemRow) => void
   onQc: (record: GrnItemRow) => void
+  pdf: PdfDownload
   /** Opening the IIR drawer is an incoming-inspection action, so it answers to
    *  the `iir` module rather than this page's. */
   can: { modify: boolean; iir: boolean }
@@ -116,6 +121,17 @@ const getGrnActions = (record: GrnItemRow, a: RowActions): TableActionItem[] => 
     variant: 'default',
     onClick: () => a.onView(record),
   },
+  a.pdf.item({
+    path: `/api/v1/grn/${record.grnId}/pdf`,
+    fileName: record.grnNo,
+    key: `grn-${record.grnId}`,
+  }),
+  a.pdf.item({
+    path: `/api/v1/tags/grn-items/${record.id}/pdf`,
+    fileName: `grn-batch-${record.id}`,
+    label: 'Print Tag',
+    key: `tag-${record.id}`,
+  }),
   {
     key: 'edit',
     label: 'Edit GRN',
@@ -163,27 +179,36 @@ export const PurchaseGrnList: FC = () => {
   const filters = useProcurementFilters('grn')
   const setFilter = useProcurementStore(s => s.setFilter)
   const resetFilters = useProcurementStore(s => s.resetFilter)
-  // Status is filtered server-side (line status); search only narrows the loaded page.
+  // Line status, date window and search (GRN no., item, batch) all run on ERP-BE.
+  const [dates, setDates] = useState<DateRangeParams>({})
+  const search = useDebouncedValue(filters.search.trim(), 300)
   const {
     data: items,
     meta,
     isLoading,
     isFetching,
-  } = useGrnItems({ page, perPage: pageSize, status: filters.status })
+  } = useGrnItems({
+    page,
+    perPage: pageSize,
+    status: filters.status,
+    search: search || undefined,
+    ...dates,
+  })
 
   const columns = getColumns()
+
+  const pdf = usePdfDownload()
 
   const rowActions: RowActions = {
     onView: record => navigate(`/purchase/grn/${record.grnId}`),
     onEdit: record => setDrawerState({ mode: 'edit', id: record.grnId }),
     onIir: record => setIirRow(record),
     onQc: record => setQcRow(record),
+    pdf,
     can: { modify: canModify, iir: canReadIir },
   }
 
-  const filtered = items.filter(
-    row => !filters.search || row.grnNo.toLowerCase().includes(filters.search.toLowerCase()),
-  )
+  const filtered = items
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
@@ -204,11 +229,23 @@ export const PurchaseGrnList: FC = () => {
         }
       >
         <Row gutter={[12, 12]} align="middle">
+          <Col xs={24} sm={12} md={7}>
+            <DateRangeFilter
+              value={dates}
+              onChange={value => {
+                setDates(value)
+                setPage(1)
+              }}
+            />
+          </Col>
           <Col xs={24} sm={12} md={8}>
             <Input.Search
-              placeholder="Search by GRN #..."
+              placeholder="Search GRN #, item or batch..."
               value={filters.search}
-              onChange={e => setFilter('grn', 'search', e.target.value)}
+              onChange={e => {
+                setFilter('grn', 'search', e.target.value)
+                setPage(1)
+              }}
               allowClear
             />
           </Col>

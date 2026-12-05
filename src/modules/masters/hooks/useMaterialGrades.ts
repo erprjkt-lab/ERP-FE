@@ -11,12 +11,17 @@ import type {
   UpdateMaterialGradePayload,
 } from '@/types/api/masters'
 import type { MaterialGrade } from '@/types/masters'
+import type { LookupOptions } from '@/hooks/usePagedLookup'
 
 /** No-arg calls keep the old single-fetch behaviour for dropdowns. */
-export function useMaterialGrades(page = 1, perPage = 200, enabled = true) {
+export function useMaterialGrades(
+  page = 1,
+  perPage = 200,
+  { search, enabled = true }: LookupOptions = {},
+) {
   const { data, isLoading } = useQuery({
-    queryKey: ['masters', 'materialGrades', page, perPage],
-    queryFn: () => listMaterialGrades(page, perPage),
+    queryKey: ['masters', 'materialGrades', page, perPage, search ?? ''],
+    queryFn: () => listMaterialGrades(page, perPage, search),
     placeholderData: keepPreviousData,
     enabled,
   })
@@ -39,8 +44,8 @@ function toMaterialGrade(api: ApiMaterialGrade): MaterialGrade {
 // Mapped-to-FE-shape list for the Material Grade master screen, distinct from
 // the raw `useMaterialGrades()` above which dropdown consumers (Raw Material/
 // Finished Good forms etc.) already depend on for its ApiMaterialGrade shape.
-export function useMaterialGradeList(page = 1, perPage = 200) {
-  const { data: materialGrades, meta, isLoading } = useMaterialGrades(page, perPage)
+export function useMaterialGradeList(page = 1, perPage = 200, search?: string) {
+  const { data: materialGrades, meta, isLoading } = useMaterialGrades(page, perPage, { search })
   return { data: materialGrades.map(toMaterialGrade), meta, isLoading }
 }
 

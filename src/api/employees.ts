@@ -1,20 +1,28 @@
 import { apiRequest } from '@/api/client'
 import type { ApiEnvelope, PaginatedEnvelope } from '@/types/api'
 import type { ApiEmployeeMenuNode, GrantMenuPermissionsBulkPayload } from '@/types/api/rbac'
-import type {
-  ApiEmployee,
-  CreateEmployeePayload,
-  SyncEmployeePermissionsPayload,
-  SyncEmployeeRolesPayload,
-  UpdateEmployeePayload,
-} from '@/types/api/hr'
+import type { ApiEmployee, CreateEmployeePayload, UpdateEmployeePayload } from '@/types/api/hr'
+
+/** Narrowed on ERP-BE (department, status). */
+export interface EmployeeListFilters {
+  departmentId?: string | null
+  status?: string | null
+}
 
 export function listEmployees(
   page = 1,
   search?: string | null,
+  perPage = 100,
+  filters: EmployeeListFilters = {},
 ): Promise<PaginatedEnvelope<ApiEmployee>> {
   return apiRequest('/api/v1/employees', {
-    query: { page, per_page: 100, ...(search ? { search } : {}) },
+    query: {
+      page,
+      per_page: perPage,
+      ...(search ? { search } : {}),
+      ...(filters.departmentId ? { department_id: filters.departmentId } : {}),
+      ...(filters.status ? { status: filters.status } : {}),
+    },
   })
 }
 
@@ -35,20 +43,6 @@ export function updateEmployee(
 
 export function deleteEmployee(id: number): Promise<void> {
   return apiRequest(`/api/v1/employees/${id}`, { method: 'DELETE' })
-}
-
-export function syncEmployeeRoles(
-  id: number,
-  payload: SyncEmployeeRolesPayload,
-): Promise<ApiEnvelope<ApiEmployee>> {
-  return apiRequest(`/api/v1/employees/${id}/roles`, { method: 'POST', body: payload })
-}
-
-export function syncEmployeePermissions(
-  id: number,
-  payload: SyncEmployeePermissionsPayload,
-): Promise<ApiEnvelope<ApiEmployee>> {
-  return apiRequest(`/api/v1/employees/${id}/permissions`, { method: 'POST', body: payload })
 }
 
 // Menu tree annotated with this employee's granted actions (GET returns every menu,

@@ -1,9 +1,11 @@
 import { InboxOutlined, PlusOutlined } from '@ant-design/icons'
-import { Button, Card, Col, Row, Select, Tabs, Tag } from 'antd'
+import { Button, Card, Col, Input, Row, Select, Tabs, Tag } from 'antd'
 import type { TableColumnsType } from 'antd'
 import type { FC } from 'react'
 import { useState } from 'react'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { usePagePermission } from '@/hooks/usePagePermission'
+import { useServerPagination } from '@/hooks/useServerPagination'
 import { DataTable } from '@/components/ui/DataTable'
 import { PageHeader } from '@/components/ui/PageHeader'
 import type { TableActionItem } from '@/components/ui'
@@ -16,6 +18,9 @@ import { useAllStockIssues } from '../hooks/useStockIssues'
 import { useStockRequisitions } from '../hooks/useStockRequisitions'
 import { IssueMaterialList } from './IssueMaterialList'
 import { formatDateTime } from '@/utils/date'
+import { usePagedLookup } from '@/hooks/usePagedLookup'
+import { DateRangeFilter, dateRangeKey } from '@/components/ui/DateRangeFilter'
+import type { DateRangeParams } from '@/api/dateRange'
 
 const getColumns = (): TableColumnsType<StockIssue> => [
   { title: 'Date', dataIndex: 'issueDate', key: 'issueDate', width: 120, render: formatDateTime },
@@ -54,9 +59,23 @@ export const StockIssueList: FC = () => {
   const [locationId, setLocationId] = useState<string | undefined>()
   const [drawerOpen, setDrawerOpen] = useState(false)
 
-  const { data: items, isLoading: loadingItems } = useProcurementItems()
-  const { data: locations } = useLocations()
-  const { data: issues, isLoading } = useAllStockIssues({
+  const { data: items, isLoading: loadingItems, select: itemsSelect } = useProcurementItems(false)
+  const { data: locations, select: locationsSelect } = usePagedLookup(useLocations)
+  // Date window, filtered on ERP-BE across every page.
+  const [dates, setDates] = useState<DateRangeParams>({})
+  const { page, pageSize, paginationProps } = useServerPagination(
+    20,
+    `${itemId}|${locationId}|${dateRangeKey(dates)}`,
+  )
+  const {
+    data: issues,
+    meta,
+    isLoading,
+  } = useAllStockIssues({
+    page,
+    per_page: pageSize,
+    from_date: dates.fromDate,
+    to_date: dates.toDate,
     item_id: itemId ? Number(itemId) : undefined,
     location_id: locationId ? Number(locationId) : undefined,
   })
@@ -86,6 +105,9 @@ export const StockIssueList: FC = () => {
             children: (
               <>
                 <Row gutter={[12, 12]} align="middle" style={{ marginBottom: 12 }}>
+                  <Col xs={24} sm={12} md={7}>
+                    <DateRangeFilter value={dates} onChange={setDates} />
+                  </Col>
                   <Col xs={24} sm={12} md={8}>
                     <Select
                       showSearch
@@ -98,6 +120,7 @@ export const StockIssueList: FC = () => {
                       filterOption={(input, option) =>
                         (option?.label as string).toLowerCase().includes(input.toLowerCase())
                       }
+                      {...itemsSelect}
                       options={items.map(item => ({
                         value: item.id,
                         label: `${item.code} — ${item.name}`,
@@ -111,6 +134,9 @@ export const StockIssueList: FC = () => {
                       style={{ width: '100%' }}
                       value={locationId}
                       onChange={setLocationId}
+                      {...locationsSelect}
+                      showSearch
+                      optionFilterProp="label"
                       options={locations.map(l => ({ value: l.id, label: l.name }))}
                     />
                   </Col>
@@ -131,6 +157,7 @@ export const StockIssueList: FC = () => {
                     rowKey="id"
                     loading={isLoading}
                     totalLabel="issues"
+                    pagination={paginationProps(meta?.total)}
                   />
                 </Card>
               </>
@@ -161,7 +188,20 @@ const ApprovedRequisitionsPanel: FC = () => {
   // renders under /inventory/stock-issues, so the page permission applies.
   const { canWrite } = usePagePermission()
   const [issueRequisitionId, setIssueRequisitionId] = useState<string>()
-  const { data: requisitions = [], isLoading } = useStockRequisitions({ status: 'APPROVED' })
+  // Paged and searched (requisition no., item) on ERP-BE.
+  const [searchInput, setSearchInput] = useState('')
+  const search = useDebouncedValue(searchInput.trim(), 300)
+  const { page, pageSize, paginationProps } = useServerPagination(20, search)
+  const {
+    data: requisitions = [],
+    meta,
+    isLoading,
+  } = useStockRequisitions({
+    status: 'APPROVED',
+    page,
+    perPage: pageSize,
+    search: search || undefined,
+  })
 
   const columns: TableColumnsType<StockRequisition> = [
     {
@@ -205,12 +245,23 @@ const ApprovedRequisitionsPanel: FC = () => {
 
   return (
     <>
+      <Row gutter={[12, 12]} style={{ marginBottom: 12 }}>
+        <Col xs={24} sm={12} md={8}>
+          <Input.Search
+            placeholder="Search by requisition no. or item..."
+            value={searchInput}
+            onChange={e => setSearchInput(e.target.value)}
+            allowClear
+          />
+        </Col>
+      </Row>
       <Card styles={{ body: { padding: 0, display: 'flex', flexDirection: 'column' } }}>
         <DataTable<StockRequisition>
           columns={columns}
           dataSource={requisitions}
           rowKey="id"
           loading={isLoading}
+          pagination={paginationProps(meta?.total)}
           totalLabel="approved requisitions"
           rowActions={rowActions}
           locale={{ emptyText: 'No approved requisition is waiting to be issued.' }}

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { gaugeInstrumentsApi } from '@/api/items'
 import type { ApiItemCategory, ApiItemMaster } from '@/types/api/masters'
 import type { GaugeInstrument } from '@/types/masters'
@@ -27,7 +27,7 @@ function toGaugeInstrument(
     certificateNumber: api.certificate_number ?? undefined,
     manufacturer: api.manufacturer ?? undefined,
     categoryId,
-    category: categoryId ? categoriesById.get(categoryId)?.name : undefined,
+    category: api.category_name ?? (categoryId ? categoriesById.get(categoryId)?.name : undefined),
     price: api.price ?? undefined,
     createdAt: api.created_at ?? '',
     updatedAt: api.updated_at ?? '',
@@ -50,17 +50,22 @@ function toPayload(input: Partial<GaugeInstrumentInput>) {
   }
 }
 
-export function useGaugeInstruments() {
-  const { data: categories = [] } = useItemCategories()
-  const categoriesById = new Map(categories.map(c => [String(c.id), c]))
+export function useGaugeInstruments(page = 1, perPage = 20, search?: string) {
   const query = useQuery({
-    queryKey: ['gaugeInstruments'],
-    queryFn: async () => (await gaugeInstrumentsApi.list()).data,
+    queryKey: ['gaugeInstruments', page, perPage, search ?? ''],
+    queryFn: () => gaugeInstrumentsApi.list(page, perPage, search),
+    placeholderData: keepPreviousData,
   })
+  // ERP-BE sends category_name with each item; the category master is fetched
+  // only to fill it in from a server too old to send it.
+  const { data: categories = [] } = useItemCategories(1, 200, {
+    enabled: !!query.data?.data.some(api => api.category_name === undefined),
+  })
+  const categoriesById = new Map(categories.map(c => [String(c.id), c]))
 
-  const data = query.data?.map(api => toGaugeInstrument(api, categoriesById))
+  const data = query.data?.data.map(api => toGaugeInstrument(api, categoriesById))
 
-  return { ...query, data, isLoading: query.isLoading }
+  return { ...query, data, meta: query.data?.meta, isLoading: query.isLoading }
 }
 
 export function useCreateGaugeInstrument() {

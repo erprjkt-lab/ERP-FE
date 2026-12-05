@@ -13,7 +13,6 @@ import {
   Typography,
 } from 'antd'
 import type { TableColumnsType } from 'antd'
-import { loadMoreRender } from '@/components/ui/loadMoreRender'
 import dayjs from 'dayjs'
 import type { FC } from 'react'
 import { useMemo, useState } from 'react'
@@ -21,14 +20,14 @@ import { getErrorMessage } from '@/api/client'
 import { DataTable } from '@/components/ui/DataTable'
 import { FormDrawer } from '@/components/ui/FormDrawer'
 import { FormSection } from '@/components/ui/FormSection'
-import { useLocations } from '@/modules/inventory/hooks/useLocations'
-import { useStockBalance } from '@/modules/inventory/hooks/useStockBalance'
+import { useStockBalances } from '@/modules/inventory/hooks/useStockBalance'
 import type { StockBalanceRow } from '@/modules/inventory/hooks/useStockBalance'
 import { useProcurementItems } from '@/modules/procurement/hooks/useProcurementItems'
 import type { SalesInvoiceItemPayload, SalesInvoiceItemStockPayload } from '@/types/api/sales'
 import { useSalesCustomers } from '../hooks/useSalesCustomers'
 import { useCreateSalesInvoice } from '../hooks/useSalesInvoices'
 import { deferMount } from '@/components/ui/deferMount'
+import { usePagedLookup } from '@/hooks/usePagedLookup'
 
 // Same lot identity as the delivery challan drawer: a stock row is unique by
 // (location, batch, heat, serial).
@@ -70,10 +69,11 @@ const SalesInvoiceDirectFormDrawerInner: FC<SalesInvoiceDirectFormDrawerProps> =
   const { message } = App.useApp()
   const [form] = Form.useForm<HeaderValues>()
   const [lines, setLines] = useState<InvoiceLine[]>([])
+  const lots = useStockBalances(lines.map(l => l.itemId))
   const [pendingItemId, setPendingItemId] = useState<string>()
 
-  const { data: customers } = useSalesCustomers()
-  const { data: items, loadMore: loadMoreItems, hasMore: hasMoreItems } = useProcurementItems()
+  const { data: customers, select: customersSelect } = usePagedLookup(useSalesCustomers)
+  const { data: items, select: itemsSelect } = useProcurementItems(false)
   const { mutateAsync: createInvoice, isPending } = useCreateSalesInvoice()
 
   const itemsById = useMemo(() => new Map(items.map(i => [i.id, i])), [items])
@@ -204,6 +204,7 @@ const SalesInvoiceDirectFormDrawerInner: FC<SalesInvoiceDirectFormDrawerProps> =
               >
                 <Select
                   placeholder="Select customer"
+                  {...customersSelect}
                   options={customerOptions}
                   showSearch
                   filterOption={(input, option) =>
@@ -238,7 +239,7 @@ const SalesInvoiceDirectFormDrawerInner: FC<SalesInvoiceDirectFormDrawerProps> =
               value={pendingItemId}
               onChange={setPendingItemId}
               options={itemOptions}
-              popupRender={loadMoreRender(hasMoreItems, loadMoreItems)}
+              {...itemsSelect}
               showSearch
               filterOption={(input, option) =>
                 String(option?.label ?? '')
@@ -260,6 +261,8 @@ const SalesInvoiceDirectFormDrawerInner: FC<SalesInvoiceDirectFormDrawerProps> =
           <InvoiceLinePanel
             key={line.key}
             line={line}
+            rows={lots.rowsFor(line.itemId)}
+            loadingRows={lots.isLoadingFor(line.itemId)}
             onUpdate={patch => updateLine(line.key, patch)}
             onLotQtyChange={(lot, qty) => setLotQty(line.key, lot, qty)}
             onRemove={() => setLines(prev => prev.filter(l => l.key !== line.key))}
@@ -271,6 +274,9 @@ const SalesInvoiceDirectFormDrawerInner: FC<SalesInvoiceDirectFormDrawerProps> =
 }
 
 interface InvoiceLinePanelProps {
+  /** This line's lots, from the form's single batch stock call. */
+  rows: StockBalanceRow[]
+  loadingRows: boolean
   line: InvoiceLine
   onUpdate: (patch: Partial<InvoiceLine>) => void
   onLotQtyChange: (lot: string, qty: number | null) => void
@@ -279,21 +285,19 @@ interface InvoiceLinePanelProps {
 
 const InvoiceLinePanel: FC<InvoiceLinePanelProps> = ({
   line,
+  rows,
+  loadingRows,
   onUpdate,
   onLotQtyChange,
   onRemove,
 }) => {
-  const { data: rows, isLoading } = useStockBalance(line.itemId)
-  const { data: locations } = useLocations()
-  const locationNameById = new Map(locations.map(l => [l.id, l.name]))
   const qty = Object.values(line.qtyByLot).reduce((sum, q) => sum + q, 0)
 
   const columns: TableColumnsType<StockBalanceRow> = [
     {
       title: 'Location',
-      dataIndex: 'locationId',
+      dataIndex: 'locationName',
       key: 'locationId',
-      render: (locationId: string) => locationNameById.get(locationId) ?? locationId,
     },
     { title: 'Batch No', dataIndex: 'batchNo', key: 'batchNo' },
     { title: 'Heat No', dataIndex: 'heatNo', key: 'heatNo' },
@@ -368,7 +372,7 @@ const InvoiceLinePanel: FC<InvoiceLinePanelProps> = ({
         columns={columns}
         dataSource={rows}
         rowKey={row => lotKey(row)}
-        loading={isLoading}
+        loading={loadingRows}
         pagination={false}
         size="small"
         locale={{ emptyText: 'No stock available for this item.' }}

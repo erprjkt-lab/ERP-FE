@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   createDirectStockIssue,
   issueAgainstRequisition,
@@ -64,9 +64,14 @@ export function useIssueAgainstRequisition(requisitionId: string | undefined) {
 export function useAllStockIssues(filters: StockIssueFilters = {}) {
   const query = useQuery({
     queryKey: ['stock-issues', filters],
-    queryFn: async () => (await listAllStockIssues(filters)).data,
+    queryFn: () => listAllStockIssues(filters),
+    placeholderData: keepPreviousData,
   })
-  return { data: (query.data ?? []).map(toIssue), isLoading: query.isLoading }
+  return {
+    data: (query.data?.data ?? []).map(toIssue),
+    meta: query.data?.meta,
+    isLoading: query.isLoading,
+  }
 }
 
 export function useCreateDirectStockIssue() {

@@ -26,12 +26,13 @@ import type { LocationOption } from '@/modules/inventory/hooks/useLocations'
 import { useMaterialGradeList } from '@/modules/masters/hooks/useMaterialGrades'
 import { useSuppliers } from '@/modules/masters/hooks/useSuppliers'
 import type { MaterialGrade } from '@/types/masters'
-import type { ProcurementItemOption } from '../hooks/useProcurementItems'
-import { useProcurementItems } from '../hooks/useProcurementItems'
 import type { GrnItemInput } from '../hooks/usePurchaseGrns'
 import { useCreateGrn } from '../hooks/usePurchaseGrns'
-import { usePurchaseOrder, usePurchaseOrders } from '../hooks/usePurchaseOrders'
+import { usePendingPoOptions, usePurchaseOrder } from '../hooks/usePurchaseOrders'
 import { getErrorMessage } from '@/api/client'
+import { usePagedLookup } from '@/hooks/usePagedLookup'
+import type { LookupSelectProps } from '@/hooks/usePagedLookup'
+import type { ItemTracking } from '@/types/procurement'
 
 interface GrnRowValues {
   poItemId: string
@@ -48,7 +49,7 @@ interface GrnRowValues {
   remarks?: string
 }
 
-interface PoItemInfo {
+interface PoItemInfo extends ItemTracking {
   itemName?: string
   uomName?: string
   orderedQty: number
@@ -60,10 +61,8 @@ export const PurchaseGrnForm: FC = () => {
   const { message } = App.useApp()
   const [form] = Form.useForm()
 
-  const { data: suppliers } = useSuppliers()
-  const { data: purchaseOrders } = usePurchaseOrders()
-  const { data: items } = useProcurementItems()
-  const { data: locations } = useLocations()
+  const { data: suppliers, select: suppliersSelect } = usePagedLookup(useSuppliers)
+  const { data: locations, select: locationsSelect } = usePagedLookup(useLocations)
   const { data: grades } = useMaterialGradeList()
   const { mutateAsync: createGrn, isPending: creating } = useCreateGrn()
 
@@ -77,9 +76,13 @@ export const PurchaseGrnForm: FC = () => {
 
   const supplierOptions = (suppliers ?? []).map(s => ({ label: s.name, value: s.id }))
 
-  const poOptions = purchaseOrders
-    .filter(po => po.status !== 'CANCELLED' && (!supplierId || po.supplierId === supplierId))
-    .map(po => ({ label: `${po.poNumber} — ${po.supplierName ?? ''}`, value: po.id }))
+  // Only POs with something still to receive, narrowed to the supplier and
+  // searched on ERP-BE (pending_only + supplier_id on the PO-line listing).
+  const {
+    options: poOptions,
+    select: poSelect,
+    filterOption: poFilterOption,
+  } = usePendingPoOptions(supplierId)
 
   const poItemOptions = (selectedPo?.items ?? []).map(item => ({
     label: `${item.itemName ?? item.itemId} — Ordered: ${item.orderedQty} ${item.uomName ?? ''}`,
@@ -165,6 +168,7 @@ export const PurchaseGrnForm: FC = () => {
                 >
                   <Select
                     placeholder="Select supplier"
+                    {...suppliersSelect}
                     options={supplierOptions}
                     showSearch
                     filterOption={(input, option) =>
@@ -230,6 +234,9 @@ export const PurchaseGrnForm: FC = () => {
                       [poItemId]: {
                         itemName: poItem.itemName,
                         uomName: poItem.uomName,
+                        batchTracking: poItem.batchTracking,
+                        heatTracking: poItem.heatTracking,
+                        serialTracking: poItem.serialTracking,
                         orderedQty: poItem.orderedQty,
                       },
                     }))
@@ -256,14 +263,11 @@ export const PurchaseGrnForm: FC = () => {
                               setSelectedPoId(v)
                               setSelectedPoItemIds([])
                             }}
+                            {...poSelect}
                             options={poOptions}
                             showSearch
                             allowClear
-                            filterOption={(input, option) =>
-                              String(option?.label ?? '')
-                                .toLowerCase()
-                                .includes(input.toLowerCase())
-                            }
+                            filterOption={poFilterOption}
                             style={{ width: '100%' }}
                           />
                         </div>
@@ -294,8 +298,8 @@ export const PurchaseGrnForm: FC = () => {
                         key={field.key}
                         field={field}
                         form={form}
-                        items={items}
                         locations={locations}
+                        locationsSelect={locationsSelect}
                         grades={grades}
                         poItemInfo={poItemInfo}
                         onRemove={() => remove(field.name)}
@@ -316,8 +320,9 @@ export const PurchaseGrnForm: FC = () => {
 interface GrnItemRowProps {
   field: FormListFieldData
   form: FormInstance
-  items: ProcurementItemOption[]
   locations: LocationOption[]
+  /** Search, "Load more" and pick memory for the dropdown fed by locations. */
+  locationsSelect?: LookupSelectProps
   grades: MaterialGrade[]
   poItemInfo: Record<string, PoItemInfo>
   onRemove: () => void
@@ -326,19 +331,19 @@ interface GrnItemRowProps {
 const GrnItemRow: FC<GrnItemRowProps> = ({
   field,
   form,
-  items,
   locations,
+  locationsSelect,
   grades,
   poItemInfo,
   onRemove,
 }) => {
   const poItemId = Form.useWatch(['items', field.name, 'poItemId'], form) as string | undefined
-  const itemId = Form.useWatch(['items', field.name, 'itemId'], form) as string | undefined
   const receivedQty = Form.useWatch(['items', field.name, 'receivedQty'], form) as
     number | undefined
 
   const info = poItemId ? poItemInfo[poItemId] : undefined
-  const selectedItem = items.find(i => i.id === itemId)
+  // PO detail nests the full item, tracking flags included.
+  const tracking = info
   const locationOptions = locations.map(l => ({ label: `${l.code} — ${l.name}`, value: l.id }))
   const gradeOptions = grades.map(g => ({ label: g.materialGrade, value: g.id }))
 
@@ -361,7 +366,7 @@ const GrnItemRow: FC<GrnItemRowProps> = ({
             <Input />
           </Form.Item>
           <div style={{ paddingTop: 6 }}>
-            <Typography.Text strong>{info?.itemName ?? selectedItem?.name}</Typography.Text>
+            <Typography.Text strong>{info?.itemName}</Typography.Text>
             <br />
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               Ordered: {info?.orderedQty ?? '—'} {info?.uomName ?? ''}
@@ -373,7 +378,7 @@ const GrnItemRow: FC<GrnItemRowProps> = ({
             rules={[
               { required: true, message: 'Required' },
               { type: 'number', min: 0.001, message: 'Must be > 0' },
-              ...(selectedItem?.serialTracking
+              ...(tracking?.serialTracking
                 ? [
                     {
                       validator: async (_: unknown, v: number) => {
@@ -395,6 +400,7 @@ const GrnItemRow: FC<GrnItemRowProps> = ({
           >
             <Select
               placeholder="Location"
+              {...locationsSelect}
               options={locationOptions}
               showSearch
               filterOption={(input, option) =>
@@ -429,9 +435,7 @@ const GrnItemRow: FC<GrnItemRowProps> = ({
           batch the user can never trace. Tracked fields are required for the
           same reason in reverse — GrnService throws if one is missing, and
           catching it here beats a 422 after the whole form is filled in. */}
-      {(selectedItem?.batchTracking ||
-        selectedItem?.heatTracking ||
-        selectedItem?.serialTracking) && (
+      {(tracking?.batchTracking || tracking?.heatTracking || tracking?.serialTracking) && (
         <div
           style={{
             display: 'grid',
@@ -441,7 +445,7 @@ const GrnItemRow: FC<GrnItemRowProps> = ({
             paddingTop: 8,
           }}
         >
-          {selectedItem?.batchTracking && (
+          {tracking?.batchTracking && (
             <Form.Item
               name={[field.name, 'batchNo']}
               label="Batch No"
@@ -450,7 +454,7 @@ const GrnItemRow: FC<GrnItemRowProps> = ({
               <Input placeholder="Batch no." />
             </Form.Item>
           )}
-          {selectedItem?.heatTracking && (
+          {tracking?.heatTracking && (
             <Form.Item
               name={[field.name, 'heatNo']}
               label="Heat No"
@@ -459,7 +463,7 @@ const GrnItemRow: FC<GrnItemRowProps> = ({
               <Input placeholder="Heat no." />
             </Form.Item>
           )}
-          {selectedItem?.serialTracking && (
+          {tracking?.serialTracking && (
             <Form.Item
               name={[field.name, 'serialNumbers']}
               label="Serial Numbers"

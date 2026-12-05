@@ -9,6 +9,13 @@ export interface ApiEmployee {
   department_id: number
   designation_id: number
   shift_id: number
+  /** Inline names (ERP-BE 1819a79) — absent on a server not yet carrying it. */
+  department_name?: string | null
+  designation_name?: string | null
+  shift_name?: string | null
+  /** Stored on ERP-BE since c9782c9 (were browser-only before). */
+  salary?: number | string | null
+  work_location?: string | null
   joining_date: string | null
   employee_type: string | null
   status: string | null
@@ -24,6 +31,8 @@ export interface ApiEmployee {
 }
 
 export interface EmployeePayload {
+  salary?: number | null
+  work_location?: string | null
   employee_code?: string | null
   employee_name?: string | null
   name?: string
@@ -50,14 +59,6 @@ export interface CreateEmployeePayload extends EmployeePayload {
 
 export type UpdateEmployeePayload = EmployeePayload
 
-export interface SyncEmployeeRolesPayload {
-  roles: string[]
-}
-
-export interface SyncEmployeePermissionsPayload {
-  permissions: string[]
-}
-
 export interface ApiDepartment {
   id: number
   name: string
@@ -77,6 +78,9 @@ export type UpdateDepartmentPayload = Partial<CreateDepartmentPayload>
 export interface ApiDesignation {
   id: number
   name: string
+  /** Stored on ERP-BE since c9782c9 (was browser-only before). */
+  department_id?: number | null
+  department_name?: string | null
   description?: string | null
   created_at?: string
   created_by?: number | null
@@ -86,6 +90,7 @@ export interface ApiDesignation {
 export interface CreateDesignationPayload {
   name: string
   description?: string
+  department_id?: number | null
 }
 
 export type UpdateDesignationPayload = Partial<CreateDesignationPayload>
@@ -140,6 +145,7 @@ export interface AttendanceListParams {
   from_date?: string
   to_date?: string
   per_page?: number
+  page?: number
 }
 
 export interface MonthlyAttendanceParams {
@@ -153,7 +159,9 @@ export interface MonthlyAttendanceParams {
  *  status code ("P"/"A"/"HD"/"L") or '' for a day nobody marked. */
 export interface ApiMonthlyAttendanceRow {
   employee_id: number
-  employee_name: string
+  /** Display name, falling back to the login name on ERP-BE. */
+  employee_name: string | null
+  department_name?: string | null
   days: Record<string, string>
   summary: { present: number; absent: number; half_day: number; leave: number; not_marked: number }
 }

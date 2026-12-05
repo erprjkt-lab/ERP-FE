@@ -11,8 +11,11 @@ import type {
 export function listItemCategories(
   page = 1,
   perPage = 200,
+  search?: string,
 ): Promise<PaginatedEnvelope<ApiItemCategory>> {
-  return apiRequest('/api/v1/item-categories', { query: { page, per_page: perPage } })
+  return apiRequest('/api/v1/item-categories', {
+    query: { page, per_page: perPage, ...(search ? { search } : {}) },
+  })
 }
 
 export function getItemCategory(id: number): Promise<ApiEnvelope<ApiItemCategory>> {

@@ -12,7 +12,8 @@ import type { Employee } from '@/types/hr'
 import { ATTENDANCE_STATUSES } from '../constants'
 import { useAttendanceForDate, useSaveAttendance } from '../hooks/useAttendance'
 import { useDepartments } from '../hooks/useDepartments'
-import { useEmployees } from '../hooks/useEmployees'
+import { useAllEmployees } from '../hooks/useEmployees'
+import { usePagedLookup } from '@/hooks/usePagedLookup'
 
 export interface MarkAttendanceSheetProps {
   /** False while the user may read attendance but not record it. */
@@ -28,8 +29,12 @@ export const MarkAttendanceSheet: FC<MarkAttendanceSheetProps> = ({ canWrite }) 
   // state when a refetch lands.
   const [edits, setEdits] = useState<Record<string, ApiAttendanceStatus>>({})
 
-  const { data: departments = [] } = useDepartments()
-  const { data: employees = [], isLoading: employeesLoading } = useEmployees()
+  const { data: departments, select: departmentsSelect } = usePagedLookup(useDepartments)
+  // Active employees of the chosen department, narrowed on ERP-BE.
+  const { data: employees = [], isLoading: employeesLoading } = useAllEmployees({
+    departmentId,
+    status: 'active',
+  })
   const { data: saved, isLoading: savedLoading } = useAttendanceForDate(
     date.format('YYYY-MM-DD'),
     departmentId ? Number(departmentId) : undefined,
@@ -54,10 +59,7 @@ export const MarkAttendanceSheet: FC<MarkAttendanceSheetProps> = ({ canWrite }) 
     setEdits({})
   }
 
-  const rows = employees.filter(
-    employee =>
-      employee.status === 'active' && (!departmentId || employee.departmentId === departmentId),
-  )
+  const rows = employees
   const markedCount = rows.filter(employee => statusFor(employee.id)).length
 
   const handleSave = async () => {
@@ -89,7 +91,7 @@ export const MarkAttendanceSheet: FC<MarkAttendanceSheetProps> = ({ canWrite }) 
       render: (_, employee) => (
         <div>
           <div style={{ fontWeight: 600, fontSize: 13 }}>{employee.fullName}</div>
-          <div style={{ fontSize: 11, color: '#64748B' }}>{employee.department?.name ?? '—'}</div>
+          <div style={{ fontSize: 11, color: '#64748B' }}>{employee.departmentName ?? '—'}</div>
         </div>
       ),
     },
@@ -144,6 +146,9 @@ export const MarkAttendanceSheet: FC<MarkAttendanceSheetProps> = ({ canWrite }) 
           placeholder="All departments"
           value={departmentId}
           onChange={setDepartmentId}
+          {...departmentsSelect}
+          showSearch
+          optionFilterProp="label"
           options={departments.map(department => ({
             label: department.name,
             value: department.id,

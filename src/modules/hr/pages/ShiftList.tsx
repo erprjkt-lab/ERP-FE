@@ -1,5 +1,6 @@
 import dayjs from 'dayjs'
 import type { FC } from 'react'
+import { useState } from 'react'
 import { useServerPagination } from '@/hooks/useServerPagination'
 import { SimpleMasterList } from '@/components/erp/SimpleMasterList'
 import { FormField } from '@/components/ui/FormField'
@@ -9,8 +10,13 @@ import { useCreateShift, useDeleteShift, useShifts, useUpdateShift } from '../ho
 const TIME_FORMAT = 'HH:mm'
 
 export const ShiftList: FC = () => {
-  const { page, pageSize, paginationProps } = useServerPagination()
-  const { data: shifts = [], meta, isLoading } = useShifts(page, pageSize)
+  const [search, setSearch] = useState('')
+  const { page, pageSize, paginationProps } = useServerPagination(20, search)
+  const {
+    data: shifts = [],
+    meta,
+    isLoading,
+  } = useShifts(page, pageSize, { search: search || undefined })
   const { mutateAsync: createShift } = useCreateShift()
   const { mutateAsync: updateShift } = useUpdateShift()
   const { mutateAsync: deleteShift } = useDeleteShift()
@@ -24,6 +30,8 @@ export const ShiftList: FC = () => {
       addButtonLabel="Add Shift"
       data={shifts}
       pagination={paginationProps(meta?.total)}
+      onSearch={setSearch}
+      searchPlaceholder="Search by shift name..."
       loading={isLoading}
       columns={[
         { title: 'Name', dataIndex: 'name', key: 'name' },

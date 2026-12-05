@@ -11,12 +11,17 @@ import type {
   UpdateItemCategoryPayload,
 } from '@/types/api/masters'
 import type { ItemCategory } from '@/types/masters'
+import type { LookupOptions } from '@/hooks/usePagedLookup'
 
 /** No-arg calls keep the old single-fetch behaviour for dropdowns. */
-export function useItemCategories(page = 1, perPage = 200, enabled = true) {
+export function useItemCategories(
+  page = 1,
+  perPage = 200,
+  { search, enabled = true }: LookupOptions = {},
+) {
   const { data, isLoading } = useQuery({
-    queryKey: ['masters', 'itemCategories', page, perPage],
-    queryFn: () => listItemCategories(page, perPage),
+    queryKey: ['masters', 'itemCategories', page, perPage, search ?? ''],
+    queryFn: () => listItemCategories(page, perPage, search),
     placeholderData: keepPreviousData,
     enabled,
   })
@@ -29,7 +34,7 @@ function toItemCategory(api: ApiItemCategory, byId: Map<number, ApiItemCategory>
     name: api.name,
     code: api.code ?? undefined,
     parentId: api.parent_id ? String(api.parent_id) : null,
-    parentName: api.parent_id ? byId.get(api.parent_id)?.name : undefined,
+    parentName: api.parent_id ? (api.parent_name ?? byId.get(api.parent_id)?.name) : undefined,
     isFinal: api.is_final,
     status: api.status === 0 ? 'inactive' : 'active',
     createdAt: api.created_at ?? '',
@@ -40,14 +45,16 @@ function toItemCategory(api: ApiItemCategory, byId: Map<number, ApiItemCategory>
 // Mapped-to-FE-shape list for the Item Category master screen, distinct from
 // the raw `useItemCategories()` above which dropdown consumers (Raw Material/
 // Finished Good forms etc.) already depend on for its ApiItemCategory shape.
-/** Deliberately unpaged: each row shows its parent's *name*, resolved from the
- *  rows in hand (ERP-BE's ItemCategoryResource returns parent_id only). Paging
- *  would blank the parent of any category whose parent sits on another page.
- *  Page it once that resource carries parent_name. */
-export function useItemCategoryList() {
-  const { data: categories, isLoading } = useItemCategories()
-  const byId = new Map(categories.map(c => [c.id, c]))
-  return { data: categories.map(c => toItemCategory(c, byId)), isLoading }
+/** One page of the master, searched (name, code) on ERP-BE, which sends each
+ *  row's parent_name. The wide lookup page is fetched only to fill it in from a
+ *  server too old to send it. */
+export function useItemCategoryList(page = 1, perPage = 20, search?: string) {
+  const { data: categories, meta, isLoading } = useItemCategories(page, perPage, { search })
+  const { data: lookup } = useItemCategories(1, 200, {
+    enabled: categories.some(c => c.parent_id && c.parent_name === undefined),
+  })
+  const byId = new Map([...lookup, ...categories].map(c => [c.id, c]))
+  return { data: categories.map(c => toItemCategory(c, byId)), meta, isLoading }
 }
 
 export function useCreateItemCategory() {

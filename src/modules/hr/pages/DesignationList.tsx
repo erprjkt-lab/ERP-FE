@@ -1,4 +1,6 @@
 import type { FC } from 'react'
+import { useState } from 'react'
+import { savedLabels, usePagedLookup } from '@/hooks/usePagedLookup'
 import { useServerPagination } from '@/hooks/useServerPagination'
 import { SimpleMasterList } from '@/components/erp/SimpleMasterList'
 import { FormField } from '@/components/ui/FormField'
@@ -12,9 +14,18 @@ import {
 } from '../hooks/useDesignations'
 
 export const DesignationList: FC = () => {
-  const { page, pageSize, paginationProps } = useServerPagination()
-  const { data: designations = [], meta, isLoading } = useDesignations(page, pageSize)
-  const { data: departments = [] } = useDepartments()
+  const [search, setSearch] = useState('')
+  const { page, pageSize, paginationProps } = useServerPagination(20, search)
+  const {
+    data: designations = [],
+    meta,
+    isLoading,
+  } = useDesignations(page, pageSize, { search: search || undefined })
+  // Searched and widened with "Load more" on ERP-BE; the row being edited is on
+  // this page, so its department's name is known even past the first page.
+  const { data: departments, select: departmentsSelect } = usePagedLookup(useDepartments, {
+    saved: savedLabels(designations.map(d => [d.departmentId, d.departmentName])),
+  })
   const { mutateAsync: createDesignation } = useCreateDesignation()
   const { mutateAsync: updateDesignation } = useUpdateDesignation()
   const { mutateAsync: deleteDesignation } = useDeleteDesignation()
@@ -30,10 +41,12 @@ export const DesignationList: FC = () => {
       addButtonLabel="Add Designation"
       data={designations}
       pagination={paginationProps(meta?.total)}
+      onSearch={setSearch}
+      searchPlaceholder="Search by designation name..."
       loading={isLoading}
       columns={[
         { title: 'Title', dataIndex: 'title', key: 'title' },
-        { title: 'Department', dataIndex: ['department', 'name'], key: 'department' },
+        { title: 'Department', dataIndex: 'departmentName', key: 'department' },
       ]}
       getInitialValues={record => ({ title: record.title, departmentId: record.departmentId })}
       renderFields={() => (
@@ -47,6 +60,7 @@ export const DesignationList: FC = () => {
             label="Department"
             name="departmentId"
             fieldType="select"
+            {...departmentsSelect}
             options={departmentOptions}
             rules={[{ required: true, message: 'Department is required' }]}
           />

@@ -1,4 +1,5 @@
 import type { FC } from 'react'
+import { useState } from 'react'
 import { useServerPagination } from '@/hooks/useServerPagination'
 import { SimpleMasterList } from '@/components/erp/SimpleMasterList'
 import { FormField } from '@/components/ui/FormField'
@@ -13,8 +14,13 @@ import {
 } from '../hooks/useHsnCodes'
 
 export const HsnCodeList: FC = () => {
-  const { page, pageSize, paginationProps } = useServerPagination()
-  const { data: hsnCodes = [], meta, isLoading } = useHsnCodes(page, pageSize)
+  const [search, setSearch] = useState('')
+  const { page, pageSize, paginationProps } = useServerPagination(20, search)
+  const {
+    data: hsnCodes = [],
+    meta,
+    isLoading,
+  } = useHsnCodes(page, pageSize, { search: search || undefined })
   const { mutateAsync: createHsnCode } = useCreateHsnCode()
   const { mutateAsync: updateHsnCode } = useUpdateHsnCode()
   const { mutateAsync: deleteHsnCode } = useDeleteHsnCode()
@@ -29,6 +35,8 @@ export const HsnCodeList: FC = () => {
       modalWidth={640}
       data={hsnCodes}
       pagination={paginationProps(meta?.total)}
+      onSearch={setSearch}
+      searchPlaceholder="Search by HSN code or description..."
       loading={isLoading}
       columns={[
         { title: 'HSN Code', dataIndex: 'hsn', key: 'hsn', width: 120 },

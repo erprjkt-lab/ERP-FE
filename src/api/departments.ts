@@ -9,8 +9,11 @@ import type {
 export function listDepartments(
   page = 1,
   perPage = 100,
+  search?: string,
 ): Promise<PaginatedEnvelope<ApiDepartment>> {
-  return apiRequest('/api/v1/departments', { query: { page, per_page: perPage } })
+  return apiRequest('/api/v1/departments', {
+    query: { page, per_page: perPage, ...(search ? { search } : {}) },
+  })
 }
 
 export function getDepartment(id: number): Promise<ApiEnvelope<ApiDepartment>> {

@@ -12,26 +12,28 @@ import type { TableColumnsType } from 'antd'
 import type { FC } from 'react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { usePagePermission } from '@/hooks/usePagePermission'
 import { useModulePermission } from '@/store/permissionStore'
 import { DataTable } from '@/components/ui/DataTable'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import type { TableActionItem } from '@/components/ui/TableActionBar'
-import type {
-  PurchaseEnquiryItemRow,
-  PurchaseEnquiryStatus,
-  PurchaseOrder,
-} from '@/types/procurement'
+import type { PurchaseEnquiryItemRow, PurchaseEnquiryStatus } from '@/types/procurement'
 import { PurchaseEnquiryFormDrawer } from '../components/PurchaseEnquiryFormDrawer'
 import { QuotationComparisonDrawer } from '../components/QuotationComparisonDrawer'
 import { SupplierQuotationFormDrawer } from '../components/SupplierQuotationFormDrawer'
 import { ENQUIRY_STATUS_BADGE, ENQUIRY_STATUS_GROUPS, ENQUIRY_STATUS_LABELS } from '../constants'
-import { usePurchaseEnquiryItems } from '../hooks/usePurchaseEnquiries'
-import { useCreatePurchaseOrderFromEnquiry, usePurchaseOrders } from '../hooks/usePurchaseOrders'
+import {
+  usePurchaseEnquiryItemCounts,
+  usePurchaseEnquiryItems,
+} from '../hooks/usePurchaseEnquiries'
+import { useCreatePurchaseOrderFromEnquiry } from '../hooks/usePurchaseOrders'
 import { useProcurementFilters, useProcurementStore } from '../store/procurementStore'
 import { getErrorMessage } from '@/api/client'
 import { formatDateTime } from '@/utils/date'
+import { DateRangeFilter } from '@/components/ui/DateRangeFilter'
+import type { DateRangeParams } from '@/api/dateRange'
 
 const ENQUIRY_STATUSES = Object.keys(ENQUIRY_STATUS_LABELS) as PurchaseEnquiryStatus[]
 
@@ -57,19 +59,14 @@ interface RowActions {
   onEdit: (record: PurchaseEnquiryItemRow) => void
   onCompare: (record: PurchaseEnquiryItemRow) => void
   onCreatePO: (record: PurchaseEnquiryItemRow) => void
-  onViewPO: (order: PurchaseOrder) => void
+  onViewPO: (record: PurchaseEnquiryItemRow) => void
   onRecordQuotation: (record: PurchaseEnquiryItemRow) => void
   /** Recording a quotation edits the enquiry; creating a PO writes a new order,
    *  so that one answers to the purchase-orders module instead. */
   can: { modify: boolean; createPO: boolean }
 }
 
-const getEnquiryActions = (
-  record: PurchaseEnquiryItemRow,
-  a: RowActions,
-  purchaseOrders: PurchaseOrder[],
-): TableActionItem[] => {
-  const linkedOrder = purchaseOrders.find(po => po.purchaseEnquiryId === record.purchaseEnquiryId)
+const getEnquiryActions = (record: PurchaseEnquiryItemRow, a: RowActions): TableActionItem[] => {
   const canCompare = record.status !== 'SENT'
   const canRecordQuotation = !LOCKED_STATUSES.includes(record.status)
 
@@ -126,13 +123,13 @@ const getEnquiryActions = (
     })
   }
 
-  if (linkedOrder) {
+  if (record.status === 'PO_CREATED') {
     actions.push({
       key: 'view-po',
       label: 'View Purchase Order',
       icon: <LinkOutlined />,
       variant: 'accent',
-      onClick: () => a.onViewPO(linkedOrder),
+      onClick: () => a.onViewPO(record),
     })
   }
 
@@ -194,19 +191,24 @@ export const PurchaseEnquiryList: FC = () => {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
   const filters = useProcurementFilters('enquiry')
-  // Status is filtered server-side; search only narrows the loaded page.
+  // Status (or a quick-filter group's statuses), date window, search (enquiry
+  // no., item, supplier) and the group counts all run on ERP-BE.
+  const [dates, setDates] = useState<DateRangeParams>({})
+  const search = useDebouncedValue(filters.search.trim(), 300)
+  const activeGroup = ENQUIRY_STATUS_GROUPS.find(g => g.value === filters.group)
   const {
     data: items,
     meta,
     isLoading,
     isFetching,
-  } = usePurchaseEnquiryItems({ page, perPage: pageSize, status: filters.status })
-  // Header-level lookup, only to link an enquiry row to the PO raised from it.
-  // ponytail: full PO list (per_page=100) because ERP-BE exposes no
-  // purchase_enquiry_id filter on the PO index, and the enquiry item rows carry
-  // no order id either — the link silently drops past 100 orders. Ask BE for the
-  // filter, or for purchase_order_id on PurchaseEnquiryItemListResource.
-  const { data: purchaseOrders } = usePurchaseOrders()
+  } = usePurchaseEnquiryItems({
+    page,
+    perPage: pageSize,
+    status: activeGroup ? activeGroup.statuses.join(',') : filters.status,
+    search: search || undefined,
+    ...dates,
+  })
+  const counts = usePurchaseEnquiryItemCounts({ search: search || undefined, ...dates })
   const { mutateAsync: createPO } = useCreatePurchaseOrderFromEnquiry()
   const setFilter = useProcurementStore(s => s.setFilter)
   const resetFilters = useProcurementStore(s => s.resetFilter)
@@ -226,28 +228,22 @@ export const PurchaseEnquiryList: FC = () => {
     onEdit: record => setDrawerState({ mode: 'edit', id: record.purchaseEnquiryId }),
     onCompare: record => setCompareEnquiryId(record.purchaseEnquiryId),
     onCreatePO: handleCreatePO,
-    onViewPO: order => navigate(`/purchase/orders/${order.id}`),
+    onViewPO: record => {
+      if (record.purchaseOrderId) navigate(`/purchase/orders/${record.purchaseOrderId}`)
+      else message.error('No purchase order found for this enquiry')
+    },
     onRecordQuotation: record => setQuotationEnquiryId(record.purchaseEnquiryId),
     can: { modify: canModify, createPO: canWriteOrders },
   }
 
   const columns = getColumns()
 
-  // TODO(BE): the BE filters by a single status, so the quick-filter groups (several
-  // statuses each) and their counts apply to the rows of the loaded page. Once it accepts
-  // multiple statuses, send the group's statuses with the request and read counts from it.
-  const searched = items.filter(
-    row =>
-      !filters.search || row.enquiryNumber.toLowerCase().includes(filters.search.toLowerCase()),
-  )
-  const activeGroup = ENQUIRY_STATUS_GROUPS.find(g => g.value === filters.group)
-  const filtered = searched.filter(row => !activeGroup || activeGroup.statuses.includes(row.status))
   const quickFilterOptions = [
-    { value: ALL, label: 'All', count: searched.length },
+    { value: ALL, label: 'All', count: counts.all ?? 0 },
     ...ENQUIRY_STATUS_GROUPS.map(g => ({
       value: g.value,
       label: g.label,
-      count: searched.filter(row => g.statuses.includes(row.status)).length,
+      count: g.statuses.reduce((sum, status) => sum + (counts[status.toLowerCase()] ?? 0), 0),
     })),
   ].map(o => ({
     value: o.value,
@@ -283,12 +279,24 @@ export const PurchaseEnquiryList: FC = () => {
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <Input.Search
-            placeholder="Search by enquiry #..."
+            placeholder="Search enquiry #, item or supplier..."
             value={filters.search}
-            onChange={e => setFilter('enquiry', 'search', e.target.value)}
+            onChange={e => {
+              setFilter('enquiry', 'search', e.target.value)
+              setPage(1)
+            }}
             allowClear
             style={{ flex: '1 1 200px', maxWidth: 280 }}
           />
+          <div style={{ width: 260 }}>
+            <DateRangeFilter
+              value={dates}
+              onChange={value => {
+                setDates(value)
+                setPage(1)
+              }}
+            />
+          </div>
           {/* Quick filter and status dropdown are alternatives — picking one clears the other. */}
           <Segmented
             value={activeGroup?.value ?? (filters.status ? '' : ALL)}
@@ -336,7 +344,7 @@ export const PurchaseEnquiryList: FC = () => {
       >
         <DataTable<PurchaseEnquiryItemRow>
           columns={columns}
-          dataSource={filtered}
+          dataSource={items}
           rowKey="id"
           loading={isLoading || isFetching}
           pagination={{
@@ -350,7 +358,7 @@ export const PurchaseEnquiryList: FC = () => {
           }}
           totalLabel="enquiry items"
           fillHeight
-          rowActions={record => getEnquiryActions(record, rowActions, purchaseOrders)}
+          rowActions={record => getEnquiryActions(record, rowActions)}
           onRow={record => ({
             onClick: () => navigate(`/purchase/enquiries/${record.purchaseEnquiryId}`),
             style: { cursor: 'pointer' },

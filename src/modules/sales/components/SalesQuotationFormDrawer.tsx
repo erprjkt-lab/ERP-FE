@@ -28,8 +28,8 @@ import {
   useUpdateSalesQuotation,
 } from '../hooks/useSalesQuotations'
 import type { SalesQuotationItemInput } from '../hooks/useSalesQuotations'
-import { loadMoreRender } from '@/components/ui/loadMoreRender'
 import { deferMount } from '@/components/ui/deferMount'
+import { savedItemLabels, savedLabels, usePagedLookup } from '@/hooks/usePagedLookup'
 
 interface ItemRowValues {
   salesEnquiryItemId?: string | null
@@ -75,10 +75,18 @@ const SalesQuotationFormDrawerInner: FC<SalesQuotationFormDrawerProps> = ({
   const { message } = App.useApp()
   const [form] = Form.useForm<QuotationFormValues>()
 
-  const { data: customers } = useSalesCustomers()
-  const { data: items, loadMore: loadMoreItems, hasMore: hasMoreItems } = useProcurementItems()
   const { data: sourceEnquiry } = useSalesEnquiry(isEdit ? undefined : sourceEnquiryId)
   const { data: existing, isLoading: loadingRecord } = useSalesQuotation(quotationId)
+  const { data: customers, select: customersSelect } = usePagedLookup(useSalesCustomers, {
+    saved: savedLabels([
+      [existing?.partyId, existing?.partyName],
+      [sourceEnquiry?.partyId, sourceEnquiry?.partyName],
+    ]),
+  })
+  const { data: items, select: itemsSelect } = useProcurementItems(false, true, undefined, {
+    ...savedItemLabels(sourceEnquiry?.items),
+    ...savedItemLabels(existing?.items),
+  })
   const { mutateAsync: create, isPending: creating } = useCreateSalesQuotation()
   const { mutateAsync: update, isPending: updating } = useUpdateSalesQuotation()
 
@@ -146,6 +154,14 @@ const SalesQuotationFormDrawerInner: FC<SalesQuotationFormDrawerProps> = ({
     onClose()
   }
 
+  // A line kept from the saved record keeps the uom it was saved with: its
+  // item can sit past what the item picker has loaded, leaving no uom to
+  // read from the list — and ERP-BE requires one on every line.
+  const savedUomId = (itemId: string) =>
+    [...(existing?.items ?? []), ...(sourceEnquiry?.items ?? [])].find(
+      saved => String(saved.itemId) === String(itemId),
+    )?.uomId
+
   const handleSubmit = async () => {
     if (isLocked) return
     const values = await form.validateFields()
@@ -157,7 +173,7 @@ const SalesQuotationFormDrawerInner: FC<SalesQuotationFormDrawerProps> = ({
       return {
         salesEnquiryItemId: row.salesEnquiryItemId ?? null,
         itemId: row.itemId,
-        uomId: item?.uomId ?? null,
+        uomId: item?.uomId ?? savedUomId(row.itemId) ?? null,
         qty: row.qty,
         rate: row.rate,
         toolCost: prev?.toolCost ?? null,
@@ -254,6 +270,7 @@ const SalesQuotationFormDrawerInner: FC<SalesQuotationFormDrawerProps> = ({
                   >
                     <Select
                       placeholder="Select customer"
+                      {...customersSelect}
                       options={customerOptions}
                       disabled={isEdit || !!sourceEnquiry}
                       showSearch
@@ -326,7 +343,7 @@ const SalesQuotationFormDrawerInner: FC<SalesQuotationFormDrawerProps> = ({
                                 <Select
                                   placeholder="Select item"
                                   options={itemOptions}
-                                  popupRender={loadMoreRender(hasMoreItems, loadMoreItems)}
+                                  {...itemsSelect}
                                   showSearch
                                   filterOption={(input, option) =>
                                     String(option?.label ?? '')

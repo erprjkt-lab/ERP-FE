@@ -10,7 +10,9 @@ import { App, Button, Card, Col, Input, Row, Select } from 'antd'
 import type { TableColumnsType } from 'antd'
 import type { FC } from 'react'
 import { useState } from 'react'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { usePagePermission } from '@/hooks/usePagePermission'
+import { useServerPagination } from '@/hooks/useServerPagination'
 import { DataTable } from '@/components/ui/DataTable'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { StatusBadge } from '@/components/ui/StatusBadge'
@@ -111,9 +113,17 @@ export const FinishedGoodList: FC = () => {
   const [inspectionItemId, setInspectionItemId] = useState<string>()
   const [processRouteItemId, setProcessRouteItemId] = useState<string>()
   const [bomItemId, setBomItemId] = useState<string>()
-  const { data: finishedGoods = [], isLoading } = useFinishedGoods()
-  const { mutateAsync: deleteFinishedGood } = useDeleteFinishedGood()
   const filters = useMastersStore(s => s.finishedGoodFilters)
+  // Paged and searched (name/code) on ERP-BE. ERP-BE has no status filter for
+  // items yet, so status still narrows the current page only.
+  const search = useDebouncedValue(filters.search.trim(), 300)
+  const { page, pageSize, paginationProps } = useServerPagination(20, search)
+  const {
+    data: finishedGoods = [],
+    meta,
+    isLoading,
+  } = useFinishedGoods(page, pageSize, true, true, search || undefined)
+  const { mutateAsync: deleteFinishedGood } = useDeleteFinishedGood()
   const setFilter = useMastersStore(s => s.setFinishedGoodFilter)
   const resetFilters = useMastersStore(s => s.resetFinishedGoodFilters)
 
@@ -146,9 +156,6 @@ export const FinishedGoodList: FC = () => {
   }
 
   const filtered = finishedGoods.filter(f => {
-    if (filters.search && !f.name.toLowerCase().includes(filters.search.toLowerCase())) {
-      return false
-    }
     if (filters.status && f.status !== filters.status) return false
     return true
   })
@@ -157,7 +164,7 @@ export const FinishedGoodList: FC = () => {
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <PageHeader
         title="Finished Goods"
-        subtitle={`${filtered.length} of ${finishedGoods.length} finished goods`}
+        subtitle={`${filtered.length} of ${meta?.total ?? finishedGoods.length} finished goods`}
         breadcrumbs={[{ label: 'Masters', href: '/masters' }, { label: 'Finished Goods' }]}
         actions={
           canWrite ? (
@@ -174,7 +181,7 @@ export const FinishedGoodList: FC = () => {
         <Row gutter={[12, 12]} align="middle">
           <Col xs={24} sm={12} md={8}>
             <Input.Search
-              placeholder="Search by name..."
+              placeholder="Search by name or code..."
               value={filters.search}
               onChange={e => setFilter('search', e.target.value)}
               allowClear
@@ -205,6 +212,7 @@ export const FinishedGoodList: FC = () => {
         <DataTable<FinishedGood>
           columns={columns}
           dataSource={filtered}
+          pagination={paginationProps(meta?.total)}
           rowKey="id"
           loading={isLoading}
           totalLabel="finished goods"

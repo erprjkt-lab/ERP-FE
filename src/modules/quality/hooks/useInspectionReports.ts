@@ -122,6 +122,8 @@ function invalidateReportQueries(
   }
   if (report.grnItemId) {
     queryClient.invalidateQueries({ queryKey: ['quality', 'grnItemReports', report.grnItemId] })
+    // The IIR list's "Approved IIR on file" tag comes from the GRN line rows.
+    queryClient.invalidateQueries({ queryKey: ['grns', 'items'] })
   }
 }
 
@@ -140,8 +142,10 @@ export function useCreateIncomingInspectionReport(grnItemId: string | undefined)
   return useMutation({
     mutationFn: async (payload: CreateIncomingInspectionReportPayload) =>
       toReport((await createIncomingInspectionReport(Number(grnItemId), payload)).data),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: ['quality', 'grnItemReports', grnItemId] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['quality', 'grnItemReports', grnItemId] })
+      queryClient.invalidateQueries({ queryKey: ['grns', 'items'] })
+    },
   })
 }
 

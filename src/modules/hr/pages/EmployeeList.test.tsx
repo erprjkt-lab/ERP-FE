@@ -10,7 +10,6 @@ vi.mock('@/api/employees', () => ({
   createEmployee: vi.fn(),
   updateEmployee: vi.fn(),
   deleteEmployee: vi.fn(),
-  syncEmployeeRoles: vi.fn(),
 }))
 vi.mock('@/api/departments', () => ({
   listDepartments: vi.fn(),
@@ -169,7 +168,12 @@ describe('EmployeeList page', () => {
     })
     await user.type(screen.getByPlaceholderText('Search by name or ID...'), 'Beta')
 
-    await waitFor(() => expect(listEmployees).toHaveBeenCalledWith(1, 'Beta'))
+    await waitFor(() =>
+      expect(listEmployees).toHaveBeenCalledWith(1, 'Beta', 20, {
+        status: null,
+        departmentId: null,
+      }),
+    )
     expect(await screen.findByText('Beta Person')).toBeInTheDocument()
     expect(screen.queryByText('Jane Doe')).not.toBeInTheDocument()
   })
@@ -189,7 +193,12 @@ describe('EmployeeList page', () => {
     renderPage(<EmployeeList />)
 
     await user.type(await screen.findByPlaceholderText('Search by name or ID...'), 'Beta')
-    await waitFor(() => expect(listEmployees).toHaveBeenCalledWith(1, 'Beta'))
+    await waitFor(() =>
+      expect(listEmployees).toHaveBeenCalledWith(1, 'Beta', 20, {
+        status: null,
+        departmentId: null,
+      }),
+    )
     await user.click(screen.getByText('Clear filters'))
     await waitFor(() => expect(screen.getByText('2 of 2 employees')).toBeInTheDocument())
   })

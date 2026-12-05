@@ -1,4 +1,5 @@
 import type { FC } from 'react'
+import { useState } from 'react'
 import { useServerPagination } from '@/hooks/useServerPagination'
 import { SimpleMasterList } from '@/components/erp/SimpleMasterList'
 import { FormField } from '@/components/ui/FormField'
@@ -11,8 +12,13 @@ import {
 } from '../hooks/useDepartments'
 
 export const DepartmentList: FC = () => {
-  const { page, pageSize, paginationProps } = useServerPagination()
-  const { data: departments = [], meta, isLoading } = useDepartments(page, pageSize)
+  const [search, setSearch] = useState('')
+  const { page, pageSize, paginationProps } = useServerPagination(20, search)
+  const {
+    data: departments = [],
+    meta,
+    isLoading,
+  } = useDepartments(page, pageSize, { search: search || undefined })
   const { mutateAsync: createDepartment } = useCreateDepartment()
   const { mutateAsync: updateDepartment } = useUpdateDepartment()
   const { mutateAsync: deleteDepartment } = useDeleteDepartment()
@@ -26,6 +32,8 @@ export const DepartmentList: FC = () => {
       addButtonLabel="Add Department"
       data={departments}
       pagination={paginationProps(meta?.total)}
+      onSearch={setSearch}
+      searchPlaceholder="Search by department name..."
       loading={isLoading}
       columns={[{ title: 'Name', dataIndex: 'name', key: 'name' }]}
       renderFields={() => (

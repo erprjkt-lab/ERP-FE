@@ -1,5 +1,6 @@
 import { App, Button, Card, Drawer, Empty, Input, Progress, Segmented, Space, Tag } from 'antd'
 import type { TableColumnsType } from 'antd'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   CheckOutlined,
   DeleteOutlined,
@@ -12,22 +13,31 @@ import {
   SearchOutlined,
   ShopOutlined,
 } from '@ant-design/icons'
-import { useCallback, useMemo, useState } from 'react'
+import { useState } from 'react'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
+import { useServerPagination } from '@/hooks/useServerPagination'
 import { usePagePermission } from '@/hooks/usePagePermission'
+import { DateRangeFilter, dateRangeKey } from '@/components/ui/DateRangeFilter'
+import type { DateRangeParams } from '@/api/dateRange'
 import { DataTable } from '@/components/ui/DataTable'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import type { TableActionItem } from '@/components/ui/TableActionBar'
+import { PrintButton } from '@/components/ui/PrintButton'
+import { usePdfDownload } from '@/hooks/usePdfDownload'
 import { AcceptChallanItemModal } from '../components/AcceptChallanItemModal'
 import { CreateChallanDrawer } from '../components/CreateChallanDrawer'
 import { useDeleteChallanRequest, usePendingChallanRequests } from '../hooks/useChallanRequests'
 import {
-  useAllChallans,
+  CHALLAN_STATUS_CODE,
+  useChallanCounts,
+  useChallanList,
   useCloseChallan,
   useDeleteChallan,
   useUnmarkChallanReceived,
 } from '../hooks/useJobCardChallans'
 import { useJobCards } from '../hooks/useJobCards'
+import { mergedPage } from '../utils/mergedPage'
 import type { Challan, ChallanItem, ChallanRequest, ChallanStatus } from '@/types/production'
 import { getErrorMessage } from '@/api/client'
 import { formatDateTime } from '@/utils/date'
@@ -43,18 +53,96 @@ type OutsourceRow =
 export const OutsourceList = () => {
   const { message, modal } = App.useApp()
   const { canWrite, canModify, canDelete } = usePagePermission()
-  const { data: jobCards = [] } = useJobCards()
+  const [searchQuery, setSearchQuery] = useState('')
+  const [statusFilter, setStatusFilter] = useState<string>('all')
+  // Challan date window, filtered on ERP-BE (pending requests carry no date).
+  const [dates, setDates] = useState<DateRangeParams>({})
+  // Requests (job card no., item, process) and challans (challan no., vendor,
+  // job card no., process) are both searched and paged on ERP-BE.
+  const search = useDebouncedValue(searchQuery.trim(), 300)
+  const { page, pageSize, paginationProps } = useServerPagination(
+    15,
+    `${statusFilter}|${dateRangeKey(dates)}|${search}`,
+  )
+  const showRequests = statusFilter === 'all' || statusFilter === 'pending'
+  const showChallans = statusFilter !== 'pending'
+  // Every pending request, unsearched: the Create Challan drawer bundles from it
+  // and the Pending / All chips count it, the same as before the list was paged.
+  // ponytail: the first 200, oldest first.
+  const { data: bundleRequests, total: allRequestTotal } = usePendingChallanRequests({
+    page: 1,
+    perPage: 200,
+  })
+  // The page of requests the table shows.
   const {
-    data: pendingRequests = [],
+    data: pageRequests,
+    total: requestTotal,
     isLoading: requestsLoading,
-    refetch: refetchRequests,
-  } = usePendingChallanRequests()
-  const {
-    data: challans = [],
-    isLoading: challansLoading,
-    refetch: refetchChallans,
-    isFetching,
-  } = useAllChallans()
+    isFetching: fetchingRequests,
+  } = usePendingChallanRequests(
+    { page, perPage: pageSize, search: search || undefined },
+    showRequests,
+  )
+  // "All" is every pending request, then every challan: one page of it can take
+  // the tail of the requests and the head of the challans, so it is mapped onto
+  // the two server-paged lists rather than merged in the browser.
+  const split = mergedPage(page, pageSize, statusFilter === 'all' ? requestTotal : 0)
+  const serverStatus =
+    statusFilter === 'open' || statusFilter === 'received' || statusFilter === 'closed'
+      ? CHALLAN_STATUS_CODE[statusFilter]
+      : undefined
+  // On "All" the split needs the request total first.
+  const challansEnabled = showChallans && (statusFilter !== 'all' || !requestsLoading)
+  const firstChallans = useChallanList(
+    serverStatus,
+    split.restPages[0],
+    pageSize,
+    dates,
+    search || undefined,
+    challansEnabled,
+  )
+  const secondChallans = useChallanList(
+    serverStatus,
+    split.restPages[1],
+    pageSize,
+    dates,
+    search || undefined,
+    challansEnabled && split.restPages[1] !== split.restPages[0],
+  )
+  const challanTotal = firstChallans.total
+  const challans = showChallans
+    ? [
+        ...firstChallans.data,
+        ...(split.restPages[1] !== split.restPages[0] ? secondChallans.data : []),
+      ].slice(split.skip, split.skip + split.restCount)
+    : []
+  const pendingRequests = !showRequests
+    ? []
+    : statusFilter === 'all'
+      ? pageRequests.slice(0, split.fromFirst)
+      : pageRequests
+  const challansLoading = challansEnabled && firstChallans.isLoading
+  const isFetching = firstChallans.isFetching || secondChallans.isFetching || fetchingRequests
+  const refetchChallans = firstChallans.refetch
+  const queryClient = useQueryClient()
+  const refetchRequests = () =>
+    queryClient.invalidateQueries({ queryKey: ['production', 'challanRequests'] })
+  const tableTotal =
+    statusFilter === 'pending'
+      ? requestTotal
+      : statusFilter === 'all'
+        ? requestTotal + challanTotal
+        : challanTotal
+  // Counted on ERP-BE across every challan, not from the rows loaded here.
+  const challanCounts = useChallanCounts(dates)
+  // Requests and challan lines carry their own job card number and item name;
+  // the job card list is fetched only to label rows from a server too old to
+  // send them.
+  const { data: jobCards = [] } = useJobCards(
+    {},
+    [...pendingRequests, ...bundleRequests].some(request => !request.jobCardNumber) ||
+      challans.some(challan => challan.items.some(item => !item.jobCardNumber)),
+  )
   // `variables` is the id passed to the mutation, so `isPending && variables === id`
   // narrows the spinner to the row that was clicked instead of every row sharing
   // the mutation.
@@ -81,11 +169,14 @@ export const OutsourceList = () => {
 
   const [createChallanOpen, setCreateChallanOpen] = useState(false)
   const [seedRequestId, setSeedRequestId] = useState<string>()
+  const seededRequest = pageRequests.find(request => request.id === seedRequestId)
+  const drawerRequests =
+    seededRequest && !bundleRequests.some(request => request.id === seededRequest.id)
+      ? [seededRequest, ...bundleRequests]
+      : bundleRequests
   const [acceptTarget, setAcceptTarget] = useState<{ challan: Challan; item: ChallanItem }>()
 
   // Filter & Search Controls
-  const [searchQuery, setSearchQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState<string>('all')
   // Hold the id, not the row: the drawer is now the only detail view, so it has
   // to show what a refetch brings back (an accepted item, a new status) rather
   // than a copy taken when it was opened.
@@ -93,22 +184,38 @@ export const OutsourceList = () => {
 
   // Reopens a challan ERP-BE advanced to Received, to accept more against it or
   // to undo a receipt logged against the wrong one.
-  const handleUnmarkReceived = async (challanId: string) => {
-    try {
-      await unmarkReceived(challanId)
-      message.success('Challan reverted to open')
-    } catch (error) {
-      message.error(getErrorMessage(error))
-    }
+  // Both change the challan's state for everyone, so a misclick must not be
+  // enough — each asks first, the same way Delete does.
+  const handleUnmarkReceived = (challan: Challan) => {
+    modal.confirm({
+      title: `Undo receive on ${challan.challanNumber}?`,
+      content: 'The challan goes back to open so more can be accepted or a wrong receipt fixed.',
+      okText: 'Undo Receive',
+      onOk: async () => {
+        try {
+          await unmarkReceived(challan.id)
+          message.success('Challan reverted to open')
+        } catch (error) {
+          message.error(getErrorMessage(error))
+        }
+      },
+    })
   }
 
-  const handleClose = async (challanId: string) => {
-    try {
-      await closeChallanMutation(challanId)
-      message.success('Challan reconciled and closed successfully')
-    } catch (error) {
-      message.error(getErrorMessage(error))
-    }
+  const handleClose = (challan: Challan) => {
+    modal.confirm({
+      title: `Close challan ${challan.challanNumber}?`,
+      content: 'It is reconciled and locked; nothing more can be received against it.',
+      okText: 'Close Challan',
+      onOk: async () => {
+        try {
+          await closeChallanMutation(challan.id)
+          message.success('Challan reconciled and closed successfully')
+        } catch (error) {
+          message.error(getErrorMessage(error))
+        }
+      },
+    })
   }
 
   // ERP-BE allows a delete only while nothing has been received/consumed against
@@ -150,25 +257,25 @@ export const OutsourceList = () => {
     })
   }
 
-  const jobCardsById = useMemo(() => new Map(jobCards.map(jc => [jc.id, jc])), [jobCards])
-  // Memoised so the search filter below can depend on it directly rather than on
-  // the map it closes over — same result, minus the lint warning for a dep the
-  // filter was already tracking indirectly.
-  const jobCardLabel = useCallback(
-    (jobCardId: string) => {
-      const jc = jobCardsById.get(jobCardId)
-      return jc ? `${jc.jobCardNumber} · ${jc.itemName}` : jobCardId
-    },
-    [jobCardsById],
-  )
+  const jobCardLabelById = (() => {
+    const labels = new Map<string, string>()
+    // Includes the Create Challan drawer's requests, which reach past this page.
+    for (const row of [
+      ...pendingRequests,
+      ...bundleRequests,
+      ...challans.flatMap(challan => challan.items),
+    ])
+      if (row.jobCardNumber)
+        labels.set(row.jobCardId, `${row.jobCardNumber} · ${row.itemName ?? ''}`)
+    for (const jc of jobCards) labels.set(jc.id, `${jc.jobCardNumber} · ${jc.itemName}`)
+    return labels
+  })()
+  const jobCardLabel = (jobCardId: string) => jobCardLabelById.get(jobCardId) ?? jobCardId
 
   // KPI telemetry summary calculations
-  const openCount = useMemo(() => challans.filter(c => c.status === 'open').length, [challans])
-  const receivedCount = useMemo(
-    () => challans.filter(c => c.status === 'received').length,
-    [challans],
-  )
-  const closedCount = useMemo(() => challans.filter(c => c.status === 'closed').length, [challans])
+  const { open: openCount, received: receivedCount, closed: closedCount } = challanCounts
+
+  const pdf = usePdfDownload()
 
   const challanActions = (challan: Challan): TableActionItem[] => {
     // Accepting a line is the only thing that records qty: it writes the process
@@ -187,6 +294,12 @@ export const OutsourceList = () => {
         variant: 'default',
         onClick: () => setDrawerChallanId(challan.id),
       },
+      pdf.item({
+        path: `/api/v1/challans/${challan.id}/pdf`,
+        fileName: challan.challanNumber,
+        label: 'Print Challan',
+        key: `challan-${challan.id}`,
+      }),
       {
         key: 'accept',
         label: 'Accept Returned Qty',
@@ -207,7 +320,7 @@ export const OutsourceList = () => {
         variant: 'primary',
         hidden: challan.status !== 'received' || !canModify,
         loading: closing && closingId === challan.id,
-        onClick: () => handleClose(challan.id),
+        onClick: () => handleClose(challan),
       },
       {
         key: 'unreceive',
@@ -216,7 +329,7 @@ export const OutsourceList = () => {
         variant: 'warning',
         hidden: challan.status !== 'received' || !canModify,
         loading: unreceiving && unreceivingId === challan.id,
-        onClick: () => handleUnmarkReceived(challan.id),
+        onClick: () => handleUnmarkReceived(challan),
       },
       {
         key: 'delete',
@@ -264,49 +377,23 @@ export const OutsourceList = () => {
   // splitting them across tabs meant the floor had to know which tab a job was
   // sitting in. One list, ordered pending-first, with the stage in the Status
   // column.
-  const rows: OutsourceRow[] = useMemo(
-    () => [
-      ...pendingRequests.map<OutsourceRow>(request => ({
-        key: `request-${request.id}`,
-        kind: 'request',
-        status: 'pending',
-        request,
-      })),
-      ...challans.map<OutsourceRow>(challan => ({
-        key: `challan-${challan.id}`,
-        kind: 'challan',
-        status: challan.status,
-        challan,
-      })),
-    ],
-    [pendingRequests, challans],
-  )
+  const rows: OutsourceRow[] = [
+    ...pendingRequests.map<OutsourceRow>(request => ({
+      key: `request-${request.id}`,
+      kind: 'request',
+      status: 'pending',
+      request,
+    })),
+    ...challans.map<OutsourceRow>(challan => ({
+      key: `challan-${challan.id}`,
+      kind: 'challan',
+      status: challan.status,
+      challan,
+    })),
+  ]
 
-  const filteredRows = useMemo(() => {
-    const q = searchQuery.toLowerCase().trim()
-
-    return rows.filter(row => {
-      if (statusFilter !== 'all' && row.status !== statusFilter) return false
-      if (!q) return true
-
-      if (row.kind === 'request') {
-        return (
-          row.request.processName.toLowerCase().includes(q) ||
-          jobCardLabel(row.request.jobCardId).toLowerCase().includes(q)
-        )
-      }
-
-      return (
-        row.challan.challanNumber.toLowerCase().includes(q) ||
-        row.challan.destinationPartyName.toLowerCase().includes(q) ||
-        row.challan.items.some(
-          item =>
-            item.processName.toLowerCase().includes(q) ||
-            jobCardLabel(item.jobCardId).toLowerCase().includes(q),
-        )
-      )
-    })
-  }, [rows, searchQuery, statusFilter, jobCardLabel])
+  // Status, search and paging all happened on ERP-BE.
+  const filteredRows = rows
 
   const outsourceColumns: TableColumnsType<OutsourceRow> = [
     {
@@ -396,7 +483,12 @@ export const OutsourceList = () => {
         }
 
         const totalDisp = row.challan.items.reduce((s, it) => s + Number(it.dispatchedQty || 0), 0)
-        const totalRecv = row.challan.items.reduce((s, it) => s + Number(it.receivedQty || 0), 0)
+        // Rejected qty is back too (it just didn't come back good) — ERP-BE
+        // counts a line complete once good + rejected covers what was sent.
+        const totalRecv = row.challan.items.reduce(
+          (s, it) => s + Number(it.receivedQty || 0) + Number(it.rejectedQty || 0),
+          0,
+        )
         const pct = totalDisp > 0 ? Math.round((totalRecv / totalDisp) * 100) : 100
 
         return (
@@ -495,13 +587,16 @@ export const OutsourceList = () => {
               allowClear
               className="cf-filter-search"
             />
+            <div style={{ width: 260 }}>
+              <DateRangeFilter value={dates} onChange={setDates} />
+            </div>
 
             <Segmented
               value={statusFilter}
               onChange={val => setStatusFilter(String(val))}
               options={[
-                { label: `All (${rows.length})`, value: 'all' },
-                { label: `Pending (${pendingRequests.length})`, value: 'pending' },
+                { label: `All (${allRequestTotal + challanCounts.total})`, value: 'all' },
+                { label: `Pending (${allRequestTotal})`, value: 'pending' },
                 { label: `Open (${openCount})`, value: 'open' },
                 { label: `Received (${receivedCount})`, value: 'received' },
                 { label: `Closed (${closedCount})`, value: 'closed' },
@@ -510,7 +605,7 @@ export const OutsourceList = () => {
           </div>
         </div>
 
-        {filteredRows.length === 0 ? (
+        {tableTotal === 0 ? (
           <Empty
             image={Empty.PRESENTED_IMAGE_SIMPLE}
             description={
@@ -537,7 +632,7 @@ export const OutsourceList = () => {
             dataSource={filteredRows}
             rowKey="key"
             loading={challansLoading || requestsLoading}
-            pagination={{ pageSize: 15 }}
+            pagination={paginationProps(tableTotal)}
             totalLabel="records"
             scroll={{ x: 'max-content' }}
             rowActions={row =>
@@ -573,7 +668,7 @@ export const OutsourceList = () => {
                     size="small"
                     icon={<LockOutlined />}
                     loading={closing && closingId === drawerChallan.id}
-                    onClick={() => handleClose(drawerChallan.id)}
+                    onClick={() => handleClose(drawerChallan)}
                   >
                     Close Challan
                   </Button>
@@ -581,7 +676,7 @@ export const OutsourceList = () => {
                     size="small"
                     icon={<UndoOutlined />}
                     loading={unreceiving && unreceivingId === drawerChallan.id}
-                    onClick={() => handleUnmarkReceived(drawerChallan.id)}
+                    onClick={() => handleUnmarkReceived(drawerChallan)}
                   >
                     Undo Receive
                   </Button>
@@ -692,6 +787,18 @@ export const OutsourceList = () => {
                     render: v => <span style={{ color: '#16A34A', fontWeight: 600 }}>{v}</span>,
                   },
                   {
+                    title: 'Rejected',
+                    dataIndex: 'rejectedQty',
+                    key: 'rej',
+                    width: 90,
+                    align: 'center',
+                    render: v => (
+                      <span style={{ color: v > 0 ? '#DC2626' : '#64748B', fontWeight: 600 }}>
+                        {v}
+                      </span>
+                    ),
+                  },
+                  {
                     title: 'Pending',
                     dataIndex: 'outstandingQty',
                     key: 'out',
@@ -701,6 +808,20 @@ export const OutsourceList = () => {
                       <span style={{ color: v > 0 ? '#D97706' : '#64748B', fontWeight: 600 }}>
                         {v}
                       </span>
+                    ),
+                  },
+                  {
+                    title: 'Tag',
+                    key: 'tag',
+                    width: 80,
+                    align: 'center',
+                    render: (_, item) => (
+                      <PrintButton
+                        size="small"
+                        label="Tag"
+                        path={`/api/v1/tags/outsource-items/${item.id}/pdf`}
+                        fileName={`outsource-${item.id}`}
+                      />
                     ),
                   },
                   {
@@ -753,7 +874,7 @@ export const OutsourceList = () => {
           setCreateChallanOpen(false)
           setSeedRequestId(undefined)
         }}
-        requests={pendingRequests}
+        requests={drawerRequests}
         seedRequestId={seedRequestId}
         jobCardLabel={jobCardLabel}
       />

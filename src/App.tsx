@@ -1,120 +1,190 @@
 import { App as AntApp, ConfigProvider } from 'antd'
+import { lazy } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { RequireAuth } from '@/components/RequireAuth'
 import { CAN_HOVER, DismissibleMessages } from '@/components/ui/DismissibleMessages'
 import { AppLayout } from '@/layouts/AppLayout'
 import { ALL_NAV_LEAVES } from '@/layouts/navConfig'
-import {
-  DepartmentList,
-  DesignationList,
-  EmployeeDetail,
-  EmployeeForm,
-  EmployeeList,
-  AttendanceList,
-  ShiftList,
-  UserPermissionList,
-} from '@/modules/hr'
-import {
-  LocationList,
-  OpeningStockList,
-  StockAdjustmentDetail,
-  StockAdjustmentForm,
-  StockAdjustmentList,
-  StockBalance,
-  StockIssueList,
-  StockLedger,
-  StockRequisitionDetail,
-  StockRequisitionForm,
-  StockRequisitionList,
-  StockTransferList,
-} from '@/modules/inventory'
-import {
-  ConsumableList,
-  CustomerDetail,
-  CustomerForm,
-  CustomerList,
-  DieBlockList,
-  FinishedGoodForm,
-  FinishedGoodList,
-  FixtureList,
-  GaugeInstrumentList,
-  HsnCodeList,
-  ItemCategoryList,
-  ItemsLayout,
-  MachineList,
-  MaterialGradeList,
-  PackingMaterialList,
-  RawMaterialForm,
-  RawMaterialList,
-  SupplierDetail,
-  SupplierForm,
-  SupplierList,
-  UomList,
-  VendorDetail,
-  VendorForm,
-  VendorList,
-} from '@/modules/masters'
-import {
-  PurchaseEnquiryCompare,
-  PurchaseEnquiryDetail,
-  PurchaseEnquiryForm,
-  PurchaseEnquiryList,
-  PurchaseGrnDetail,
-  PurchaseGrnForm,
-  PurchaseGrnList,
-  PurchaseOrderDetail,
-  PurchaseOrderForm,
-  PurchaseOrderList,
-  PurchaseRequisitionDetail,
-  PurchaseRequisitionForm,
-  PurchaseRequisitionList,
-  SupplierQuotationForm,
-} from '@/modules/procurement'
-import {
-  BomList,
-  ItemBomForm,
-  InspectionParameterList,
-  ItemInspectionParameterForm,
-  ItemProcessRouteForm,
-  JobCardDetail,
-  JobCardForm,
-  JobCardList,
-  OutsourceList,
-  ProcessList,
-  ProductionEntryList,
-  RejectionReasonList,
-  RejectionReviewDetail,
-  RejectionReviewList,
-} from '@/modules/production'
-import {
-  CustomerComplaintDetail,
-  CustomerComplaintList,
-  FirList,
-  IirList,
-  IprList,
-} from '@/modules/quality'
-import { ReportPage, ReportsLanding } from '@/modules/reports'
-import {
-  DeliveryChallanDetail,
-  DeliveryChallanForm,
-  DeliveryChallanList,
-  SalesEnquiryDetail,
-  SalesEnquiryForm,
-  SalesEnquiryList,
-  SalesInvoiceDetail,
-  SalesInvoiceList,
-  SalesOrderDetail,
-  SalesOrderForm,
-  SalesOrderList,
-  SalesQuotationDetail,
-  SalesQuotationForm,
-  SalesQuotationList,
-} from '@/modules/sales'
 import { ComingSoon } from '@/pages/ComingSoon'
 import { PendingModule } from '@/pages/PendingModule'
 import { Dashboard } from '@/pages/Dashboard'
 import { Login } from '@/pages/Login'
 import { ANTD_THEME } from '@/theme/antd-theme'
+
+// Each module's pages load on first visit to that module rather than in one
+// up-front bundle; a module's chunk is fetched once and shared by its pages.
+// (Dashboard and Login stay eager: they are where every session starts.)
+const loadAdmin = () => import('@/modules/admin')
+const CompanyInfo = lazy(() => loadAdmin().then(m => ({ default: m.CompanyInfo })))
+const loadHr = () => import('@/modules/hr')
+const DepartmentList = lazy(() => loadHr().then(m => ({ default: m.DepartmentList })))
+const DesignationList = lazy(() => loadHr().then(m => ({ default: m.DesignationList })))
+const EmployeeDetail = lazy(() => loadHr().then(m => ({ default: m.EmployeeDetail })))
+const EmployeeForm = lazy(() => loadHr().then(m => ({ default: m.EmployeeForm })))
+const EmployeeList = lazy(() => loadHr().then(m => ({ default: m.EmployeeList })))
+const AttendanceList = lazy(() => loadHr().then(m => ({ default: m.AttendanceList })))
+const ShiftList = lazy(() => loadHr().then(m => ({ default: m.ShiftList })))
+const UserPermissionList = lazy(() => loadHr().then(m => ({ default: m.UserPermissionList })))
+const loadInventory = () => import('@/modules/inventory')
+const LocationList = lazy(() => loadInventory().then(m => ({ default: m.LocationList })))
+const OpeningStockList = lazy(() => loadInventory().then(m => ({ default: m.OpeningStockList })))
+const StockAdjustmentDetail = lazy(() =>
+  loadInventory().then(m => ({ default: m.StockAdjustmentDetail })),
+)
+const StockAdjustmentForm = lazy(() =>
+  loadInventory().then(m => ({ default: m.StockAdjustmentForm })),
+)
+const StockAdjustmentList = lazy(() =>
+  loadInventory().then(m => ({ default: m.StockAdjustmentList })),
+)
+const StockBalance = lazy(() => loadInventory().then(m => ({ default: m.StockBalance })))
+const StockIssueList = lazy(() => loadInventory().then(m => ({ default: m.StockIssueList })))
+const StockLedger = lazy(() => loadInventory().then(m => ({ default: m.StockLedger })))
+const StockRequisitionDetail = lazy(() =>
+  loadInventory().then(m => ({ default: m.StockRequisitionDetail })),
+)
+const StockRequisitionForm = lazy(() =>
+  loadInventory().then(m => ({ default: m.StockRequisitionForm })),
+)
+const StockRequisitionList = lazy(() =>
+  loadInventory().then(m => ({ default: m.StockRequisitionList })),
+)
+const StockTransferList = lazy(() => loadInventory().then(m => ({ default: m.StockTransferList })))
+const loadMasters = () => import('@/modules/masters')
+const ConsumableList = lazy(() => loadMasters().then(m => ({ default: m.ConsumableList })))
+const CustomerDetail = lazy(() => loadMasters().then(m => ({ default: m.CustomerDetail })))
+const CustomerForm = lazy(() => loadMasters().then(m => ({ default: m.CustomerForm })))
+const CustomerList = lazy(() => loadMasters().then(m => ({ default: m.CustomerList })))
+const DieBlockList = lazy(() => loadMasters().then(m => ({ default: m.DieBlockList })))
+const FinishedGoodForm = lazy(() => loadMasters().then(m => ({ default: m.FinishedGoodForm })))
+const FinishedGoodList = lazy(() => loadMasters().then(m => ({ default: m.FinishedGoodList })))
+const FixtureList = lazy(() => loadMasters().then(m => ({ default: m.FixtureList })))
+const GaugeInstrumentList = lazy(() =>
+  loadMasters().then(m => ({ default: m.GaugeInstrumentList })),
+)
+const HsnCodeList = lazy(() => loadMasters().then(m => ({ default: m.HsnCodeList })))
+const ItemCategoryList = lazy(() => loadMasters().then(m => ({ default: m.ItemCategoryList })))
+const ItemsLayout = lazy(() => loadMasters().then(m => ({ default: m.ItemsLayout })))
+const MachineList = lazy(() => loadMasters().then(m => ({ default: m.MachineList })))
+const MaterialGradeList = lazy(() => loadMasters().then(m => ({ default: m.MaterialGradeList })))
+const PackingMaterialList = lazy(() =>
+  loadMasters().then(m => ({ default: m.PackingMaterialList })),
+)
+const RawMaterialForm = lazy(() => loadMasters().then(m => ({ default: m.RawMaterialForm })))
+const RawMaterialList = lazy(() => loadMasters().then(m => ({ default: m.RawMaterialList })))
+const SupplierDetail = lazy(() => loadMasters().then(m => ({ default: m.SupplierDetail })))
+const SupplierForm = lazy(() => loadMasters().then(m => ({ default: m.SupplierForm })))
+const SupplierList = lazy(() => loadMasters().then(m => ({ default: m.SupplierList })))
+const UomList = lazy(() => loadMasters().then(m => ({ default: m.UomList })))
+const VendorDetail = lazy(() => loadMasters().then(m => ({ default: m.VendorDetail })))
+const VendorForm = lazy(() => loadMasters().then(m => ({ default: m.VendorForm })))
+const VendorList = lazy(() => loadMasters().then(m => ({ default: m.VendorList })))
+const loadProcurement = () => import('@/modules/procurement')
+const PurchaseEnquiryCompare = lazy(() =>
+  loadProcurement().then(m => ({ default: m.PurchaseEnquiryCompare })),
+)
+const PurchaseEnquiryDetail = lazy(() =>
+  loadProcurement().then(m => ({ default: m.PurchaseEnquiryDetail })),
+)
+const PurchaseEnquiryForm = lazy(() =>
+  loadProcurement().then(m => ({ default: m.PurchaseEnquiryForm })),
+)
+const PurchaseEnquiryList = lazy(() =>
+  loadProcurement().then(m => ({ default: m.PurchaseEnquiryList })),
+)
+const PurchaseGrnDetail = lazy(() =>
+  loadProcurement().then(m => ({ default: m.PurchaseGrnDetail })),
+)
+const PurchaseGrnForm = lazy(() => loadProcurement().then(m => ({ default: m.PurchaseGrnForm })))
+const PurchaseGrnList = lazy(() => loadProcurement().then(m => ({ default: m.PurchaseGrnList })))
+const PurchaseInvoiceList = lazy(() =>
+  loadProcurement().then(m => ({ default: m.PurchaseInvoiceList })),
+)
+const PurchaseInvoiceDetail = lazy(() =>
+  loadProcurement().then(m => ({ default: m.PurchaseInvoiceDetail })),
+)
+const PurchaseOrderDetail = lazy(() =>
+  loadProcurement().then(m => ({ default: m.PurchaseOrderDetail })),
+)
+const PurchaseOrderForm = lazy(() =>
+  loadProcurement().then(m => ({ default: m.PurchaseOrderForm })),
+)
+const PurchaseOrderList = lazy(() =>
+  loadProcurement().then(m => ({ default: m.PurchaseOrderList })),
+)
+const PurchaseRequisitionDetail = lazy(() =>
+  loadProcurement().then(m => ({ default: m.PurchaseRequisitionDetail })),
+)
+const PurchaseRequisitionForm = lazy(() =>
+  loadProcurement().then(m => ({ default: m.PurchaseRequisitionForm })),
+)
+const PurchaseRequisitionList = lazy(() =>
+  loadProcurement().then(m => ({ default: m.PurchaseRequisitionList })),
+)
+const SupplierQuotationForm = lazy(() =>
+  loadProcurement().then(m => ({ default: m.SupplierQuotationForm })),
+)
+const loadProduction = () => import('@/modules/production')
+const BomList = lazy(() => loadProduction().then(m => ({ default: m.BomList })))
+const ItemBomForm = lazy(() => loadProduction().then(m => ({ default: m.ItemBomForm })))
+const InspectionParameterList = lazy(() =>
+  loadProduction().then(m => ({ default: m.InspectionParameterList })),
+)
+const ItemInspectionParameterForm = lazy(() =>
+  loadProduction().then(m => ({ default: m.ItemInspectionParameterForm })),
+)
+const ItemProcessRouteForm = lazy(() =>
+  loadProduction().then(m => ({ default: m.ItemProcessRouteForm })),
+)
+const JobCardDetail = lazy(() => loadProduction().then(m => ({ default: m.JobCardDetail })))
+const JobCardForm = lazy(() => loadProduction().then(m => ({ default: m.JobCardForm })))
+const JobCardList = lazy(() => loadProduction().then(m => ({ default: m.JobCardList })))
+const OutsourceList = lazy(() => loadProduction().then(m => ({ default: m.OutsourceList })))
+const ProcessList = lazy(() => loadProduction().then(m => ({ default: m.ProcessList })))
+const ProductionEntryList = lazy(() =>
+  loadProduction().then(m => ({ default: m.ProductionEntryList })),
+)
+const RejectionReasonList = lazy(() =>
+  loadProduction().then(m => ({ default: m.RejectionReasonList })),
+)
+const RejectionReviewDetail = lazy(() =>
+  loadProduction().then(m => ({ default: m.RejectionReviewDetail })),
+)
+const RejectionReviewList = lazy(() =>
+  loadProduction().then(m => ({ default: m.RejectionReviewList })),
+)
+const loadQuality = () => import('@/modules/quality')
+const CustomerComplaintDetail = lazy(() =>
+  loadQuality().then(m => ({ default: m.CustomerComplaintDetail })),
+)
+const CustomerComplaintList = lazy(() =>
+  loadQuality().then(m => ({ default: m.CustomerComplaintList })),
+)
+const FirList = lazy(() => loadQuality().then(m => ({ default: m.FirList })))
+const IirList = lazy(() => loadQuality().then(m => ({ default: m.IirList })))
+const IprList = lazy(() => loadQuality().then(m => ({ default: m.IprList })))
+const loadReports = () => import('@/modules/reports')
+const ReportPage = lazy(() => loadReports().then(m => ({ default: m.ReportPage })))
+const ReportsLanding = lazy(() => loadReports().then(m => ({ default: m.ReportsLanding })))
+const loadSales = () => import('@/modules/sales')
+const DeliveryChallanDetail = lazy(() =>
+  loadSales().then(m => ({ default: m.DeliveryChallanDetail })),
+)
+const DeliveryChallanForm = lazy(() => loadSales().then(m => ({ default: m.DeliveryChallanForm })))
+const DeliveryChallanList = lazy(() => loadSales().then(m => ({ default: m.DeliveryChallanList })))
+const SalesEnquiryDetail = lazy(() => loadSales().then(m => ({ default: m.SalesEnquiryDetail })))
+const SalesEnquiryForm = lazy(() => loadSales().then(m => ({ default: m.SalesEnquiryForm })))
+const SalesEnquiryList = lazy(() => loadSales().then(m => ({ default: m.SalesEnquiryList })))
+const SalesInvoiceDetail = lazy(() => loadSales().then(m => ({ default: m.SalesInvoiceDetail })))
+const SalesInvoiceList = lazy(() => loadSales().then(m => ({ default: m.SalesInvoiceList })))
+const SalesOrderDetail = lazy(() => loadSales().then(m => ({ default: m.SalesOrderDetail })))
+const SalesOrderForm = lazy(() => loadSales().then(m => ({ default: m.SalesOrderForm })))
+const SalesOrderList = lazy(() => loadSales().then(m => ({ default: m.SalesOrderList })))
+const SalesQuotationDetail = lazy(() =>
+  loadSales().then(m => ({ default: m.SalesQuotationDetail })),
+)
+const SalesQuotationForm = lazy(() => loadSales().then(m => ({ default: m.SalesQuotationForm })))
+const SalesQuotationList = lazy(() => loadSales().then(m => ({ default: m.SalesQuotationList })))
 
 // Sidebar leaves that already have a real page — everything else in
 // navConfig falls back to a ComingSoon placeholder route below.
@@ -139,6 +209,7 @@ const IMPLEMENTED_PATHS = new Set([
   '/purchase/enquiries',
   '/purchase/orders',
   '/purchase/grn',
+  '/purchase/invoices',
   '/sales/enquiries',
   '/sales/quotations',
   '/sales/orders',
@@ -164,6 +235,7 @@ const IMPLEMENTED_PATHS = new Set([
   '/quality/iir',
   '/quality/customer-complaints',
   '/quality/inspection-parameters',
+  '/admin/company-info',
 ])
 
 function App() {
@@ -268,6 +340,8 @@ function App() {
                 <Route path="/purchase/grn" element={<PurchaseGrnList />} />
                 <Route path="/purchase/grn/new" element={<PurchaseGrnForm />} />
                 <Route path="/purchase/grn/:id" element={<PurchaseGrnDetail />} />
+                <Route path="/purchase/invoices" element={<PurchaseInvoiceList />} />
+                <Route path="/purchase/invoices/:id" element={<PurchaseInvoiceDetail />} />
 
                 <Route path="/sales/enquiries" element={<SalesEnquiryList />} />
                 <Route path="/sales/enquiries/new" element={<SalesEnquiryForm />} />
@@ -348,6 +422,8 @@ function App() {
                   path="/quality/customer-complaints/:id"
                   element={<CustomerComplaintDetail />}
                 />
+
+                <Route path="/admin/company-info" element={<CompanyInfo />} />
 
                 {/* One generic page serves every report; the slug picks its config. */}
                 <Route path="/reports" element={<ReportsLanding />} />

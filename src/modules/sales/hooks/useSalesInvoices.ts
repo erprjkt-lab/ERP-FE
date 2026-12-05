@@ -118,7 +118,8 @@ function useInvalidateInvoices() {
     queryClient.invalidateQueries({ queryKey: ['sales-invoices'] })
     // Invoicing consumes challan lines (billed_qty) and moves stock.
     queryClient.invalidateQueries({ queryKey: ['delivery-challans'] })
-    queryClient.invalidateQueries({ queryKey: ['stock'] })
+    queryClient.invalidateQueries({ queryKey: ['stock-balance'] })
+    queryClient.invalidateQueries({ queryKey: ['stock-ledger'] })
   }
 }
 

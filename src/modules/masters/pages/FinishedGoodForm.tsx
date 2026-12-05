@@ -20,6 +20,7 @@ import { useMaterialGrades } from '../hooks/useMaterialGrades'
 import { useUoms } from '../hooks/useUoms'
 import type { FinishedGoodInput } from '../store/mastersStore'
 import { getErrorMessage } from '@/api/client'
+import { savedLabels, usePagedLookup } from '@/hooks/usePagedLookup'
 
 export const FinishedGoodForm: FC = () => {
   const { id } = useParams()
@@ -32,11 +33,22 @@ export const FinishedGoodForm: FC = () => {
   const canSave = isEdit ? canModify : canWrite
 
   const { data: finishedGood } = useFinishedGood(id)
-  const { data: customers = [] } = useCustomers()
-  const { data: categories = [] } = useItemCategories()
-  const { data: uoms = [] } = useUoms()
-  const { hsnCodeOptions, onValuesChange: autofillGst } = useHsnGstAutofill(form)
-  const { data: materialGrades = [] } = useMaterialGrades()
+  const { data: customers, select: customersSelect } = usePagedLookup(useCustomers, {
+    saved: savedLabels([[finishedGood?.customerId, finishedGood?.customerName]]),
+  })
+  const { data: categories, select: categoriesSelect } = usePagedLookup(useItemCategories, {
+    saved: savedLabels([[finishedGood?.categoryId, finishedGood?.category]]),
+  })
+  const { data: uoms, select: uomsSelect } = usePagedLookup(useUoms, {
+    saved: savedLabels([
+      [finishedGood?.uomId, finishedGood?.uom],
+      [finishedGood?.alternateUomId, finishedGood?.alternateUom],
+    ]),
+  })
+  const { hsnCodeOptions, hsnSelect, onValuesChange: autofillGst } = useHsnGstAutofill(form)
+  const { data: materialGrades, select: materialGradesSelect } = usePagedLookup(useMaterialGrades, {
+    saved: savedLabels([[finishedGood?.materialGradeId, finishedGood?.materialGrade]]),
+  })
   const { mutateAsync: createFinishedGood, isPending: creating } = useCreateFinishedGood()
   const { mutateAsync: updateFinishedGood, isPending: updating } = useUpdateFinishedGood()
 
@@ -166,6 +178,7 @@ export const FinishedGoodForm: FC = () => {
                   label="Category"
                   name="categoryId"
                   fieldType="select"
+                  {...categoriesSelect}
                   options={categoryOptions}
                   rules={[{ required: true, message: 'Category is required' }]}
                 />
@@ -178,6 +191,7 @@ export const FinishedGoodForm: FC = () => {
                   label="UOM"
                   name="uomId"
                   fieldType="select"
+                  {...uomsSelect}
                   options={uomOptions}
                   rules={[{ required: true, message: 'UOM is required' }]}
                 />
@@ -187,6 +201,7 @@ export const FinishedGoodForm: FC = () => {
                   label="Alternate UOM"
                   name="alternateUomId"
                   fieldType="select"
+                  {...uomsSelect}
                   options={uomOptions}
                 />
               </Col>
@@ -195,6 +210,7 @@ export const FinishedGoodForm: FC = () => {
                   label="HSN Code"
                   name="hsnCode"
                   fieldType="select"
+                  {...hsnSelect}
                   options={hsnCodeOptions}
                 />
               </Col>
@@ -247,6 +263,7 @@ export const FinishedGoodForm: FC = () => {
                   label="Customer"
                   name="customerId"
                   fieldType="select"
+                  {...customersSelect}
                   options={customerOptions}
                 />
               </Col>
@@ -272,6 +289,7 @@ export const FinishedGoodForm: FC = () => {
                   label="Material Grade"
                   name="materialGradeId"
                   fieldType="select"
+                  {...materialGradesSelect}
                   options={materialGradeOptions}
                 />
               </Col>

@@ -1,16 +1,22 @@
 import { StopOutlined } from '@ant-design/icons'
 import { App, Tag } from 'antd'
 import type { FC } from 'react'
+import { useState } from 'react'
 import { usePagePermission } from '@/hooks/usePagePermission'
 import { getErrorMessage } from '@/api/client'
 import { SimpleMasterList } from '@/components/erp/SimpleMasterList'
 import { FormField } from '@/components/ui/FormField'
 import { StatusBadge } from '@/components/ui/StatusBadge'
+import { savedLabels, usePagedLookup } from '@/hooks/usePagedLookup'
+import { usePdfDownload } from '@/hooks/usePdfDownload'
+import { useServerPagination } from '@/hooks/useServerPagination'
 import type { StoreLocation } from '@/types/masters'
 import {
   useCreateLocation,
   useDeactivateLocation,
   useDeleteLocation,
+  useActiveLocations,
+  useLocations,
   useStoreLocations,
   useUpdateLocation,
 } from '../hooks/useLocations'
@@ -18,20 +24,39 @@ import {
 export const LocationList: FC = () => {
   const { canModify } = usePagePermission()
   const { modal, message } = App.useApp()
-  const { data: locations = [], isLoading } = useStoreLocations()
+  const [search, setSearch] = useState('')
+  const { page, pageSize, paginationProps } = useServerPagination(20, search)
+  const {
+    data: locations,
+    meta,
+    isLoading,
+  } = useStoreLocations(page, pageSize, search || undefined)
+  // ERP-BE sends each row's parent_name; the wide lookup page is fetched only to
+  // fill it in from a server too old to send it.
+  const { data: lookup = [] } = useLocations(1, 200, {
+    enabled: locations.some(l => l.parentLocationId && l.parentName === undefined),
+  })
+  // The row being edited is on this page, so its parent's name is known here
+  // even when the parent sits past the dropdown's first page.
+  const { data: parents, select: parentsSelect } = usePagedLookup(useActiveLocations, {
+    saved: savedLabels(locations.map(l => [l.parentLocationId, l.parentName])),
+  })
   const { mutateAsync: createLocation } = useCreateLocation()
   const { mutateAsync: updateLocation } = useUpdateLocation()
   const { mutateAsync: deactivateLocation } = useDeactivateLocation()
   const { mutateAsync: deleteLocation } = useDeleteLocation()
+  const pdf = usePdfDownload()
 
-  const nameById = new Map(locations.map(location => [location.id, location.name]))
+  const nameById = new Map(
+    [...lookup, ...locations].map(location => [location.id, location.name] as const),
+  )
 
-  // A location can sit under any other one, but never under itself — the backend
-  // stores a self-referencing hierarchy where a parentless row is the warehouse.
-  const parentOptions = (editingId?: string) =>
-    locations
-      .filter(location => location.id !== editingId && location.isActive)
-      .map(location => ({ label: `${location.code} — ${location.name}`, value: location.id }))
+  // A location can sit under any other one — the backend stores a
+  // self-referencing hierarchy where a parentless row is the warehouse.
+  const parentOptions = parents.map(location => ({
+    label: `${location.code} — ${location.name}`,
+    value: location.id,
+  }))
 
   const confirmDeactivate = (record: StoreLocation) =>
     modal.confirm({
@@ -60,6 +85,10 @@ export const LocationList: FC = () => {
       modalWidth={520}
       data={locations}
       loading={isLoading}
+      pagination={paginationProps(meta?.total)}
+      onSearch={setSearch}
+      searchPlaceholder="Search by code or name..."
+
       columns={[
         { title: 'Code', dataIndex: 'code', key: 'code', width: 140 },
         { title: 'Name', dataIndex: 'name', key: 'name' },
@@ -67,8 +96,12 @@ export const LocationList: FC = () => {
           title: 'Parent',
           dataIndex: 'parentLocationId',
           key: 'parentLocationId',
-          render: parentId =>
-            parentId ? (nameById.get(String(parentId)) ?? '—') : <Tag>Warehouse</Tag>,
+          render: (parentId, record) =>
+            parentId ? (
+              (record.parentName ?? nameById.get(String(parentId)) ?? '—')
+            ) : (
+              <Tag>Warehouse</Tag>
+            ),
         },
         {
           title: 'Status',
@@ -99,7 +132,9 @@ export const LocationList: FC = () => {
             name="parentLocationId"
             fieldType="select"
             placeholder="Leave empty to create a warehouse"
-            options={parentOptions()}
+            {...parentsSelect}
+            labelRender={({ label, value }) => label ?? nameById.get(String(value)) ?? value}
+            options={parentOptions}
           />
         </>
       )}
@@ -110,11 +145,20 @@ export const LocationList: FC = () => {
       })}
       // System rows (location_type > 0) are locked backend-side — every write to
       // them answers 409, so they get no actions rather than a button that fails.
-      rowActions={(record, defaults) =>
-        record.isSystem
-          ? []
+      rowActions={(record, defaults) => {
+        // The bin label is printable for a system row too — it only names the
+        // shelf, so there is nothing to write back.
+        const printTag = pdf.item({
+          path: `/api/v1/tags/locations/${record.id}/pdf`,
+          fileName: `location-${record.code}`,
+          label: 'Print Tag',
+          key: record.id,
+        })
+        return record.isSystem
+          ? [printTag]
           : [
               ...defaults,
+              printTag,
               {
                 key: 'deactivate',
                 label: 'Deactivate',
@@ -123,7 +167,7 @@ export const LocationList: FC = () => {
                 onClick: () => confirmDeactivate(record),
               },
             ]
-      }
+      }}
       onSubmit={async (values, editing) => {
         const parentLocationId = values.parentLocationId as string | undefined
         const payload = {

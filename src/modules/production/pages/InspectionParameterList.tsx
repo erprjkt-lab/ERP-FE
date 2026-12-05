@@ -2,7 +2,6 @@ import { Alert, Card, Col, Row, Select } from 'antd'
 import type { FC } from 'react'
 import { useState } from 'react'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { loadMoreRender } from '@/components/ui/loadMoreRender'
 import { useProcurementItems } from '@/modules/procurement/hooks/useProcurementItems'
 import { ItemInspectionParameterForm } from './ItemInspectionParameterForm'
 
@@ -14,7 +13,7 @@ import { ItemInspectionParameterForm } from './ItemInspectionParameterForm'
  */
 export const InspectionParameterList: FC = () => {
   const [itemId, setItemId] = useState<string>()
-  const { data: items, isLoading, loadMore, hasMore } = useProcurementItems()
+  const { data: items, isLoading, select: itemsSelect } = useProcurementItems(false)
 
   const itemOptions = items.map(item => ({
     label: `${item.code} — ${item.name}`,
@@ -41,7 +40,7 @@ export const InspectionParameterList: FC = () => {
               showSearch
               allowClear
               style={{ width: '100%' }}
-              popupRender={loadMoreRender(hasMore, loadMore)}
+              {...itemsSelect}
               filterOption={(input, option) =>
                 String(option?.label ?? '')
                   .toLowerCase()

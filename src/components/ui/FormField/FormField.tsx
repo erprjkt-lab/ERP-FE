@@ -1,6 +1,6 @@
 import { DatePicker, Form, Input, InputNumber, Select, Switch, TimePicker } from 'antd'
-import type { FormItemProps } from 'antd'
-import type { FC, ReactNode } from 'react'
+import type { FormItemProps, SelectProps } from 'antd'
+import type { FC, ReactElement, ReactNode } from 'react'
 import { loadMoreRender } from '../loadMoreRender'
 
 type FieldType =
@@ -21,6 +21,14 @@ export interface FormFieldProps extends Omit<FormItemProps, 'children'> {
   hasMore?: boolean
   onLoadMore?: () => void
   loadingMore?: boolean
+  /** A ready-made "Load more" footer, as usePagedLookup returns it. Takes
+   *  precedence over hasMore/onLoadMore. */
+  popupRender?: (menu: ReactElement) => ReactElement
+  /** Server-side search and pick memory, as usePagedLookup's `select` carries. */
+  onSearch?: (text: string) => void
+  onSelect?: (value: unknown) => void
+  onOpenChange?: (open: boolean) => void
+  labelRender?: SelectProps['labelRender']
   children?: ReactNode
 }
 
@@ -32,12 +40,17 @@ export const FormField: FC<FormFieldProps> = ({
   hasMore,
   onLoadMore,
   loadingMore,
+  popupRender: popupRenderProp,
+  onSearch,
+  onSelect,
+  onOpenChange,
+  labelRender,
   children,
   ...formItemProps
 }) => {
-  const popupRender = onLoadMore
-    ? loadMoreRender(Boolean(hasMore), onLoadMore, loadingMore)
-    : undefined
+  const popupRender =
+    popupRenderProp ??
+    (onLoadMore ? loadMoreRender(Boolean(hasMore), onLoadMore, loadingMore) : undefined)
 
   const renderControl = () => {
     if (children) return children
@@ -57,6 +70,10 @@ export const FormField: FC<FormFieldProps> = ({
             options={options}
             showSearch
             popupRender={popupRender}
+            onSearch={onSearch}
+            onSelect={onSelect}
+            onOpenChange={onOpenChange}
+            labelRender={labelRender}
             filterOption={(input, option) =>
               String(option?.label ?? '')
                 .toLowerCase()
@@ -74,6 +91,10 @@ export const FormField: FC<FormFieldProps> = ({
             allowClear
             showSearch
             popupRender={popupRender}
+            onSearch={onSearch}
+            onSelect={onSelect}
+            onOpenChange={onOpenChange}
+            labelRender={labelRender}
             filterOption={(input, option) =>
               String(option?.label ?? '')
                 .toLowerCase()

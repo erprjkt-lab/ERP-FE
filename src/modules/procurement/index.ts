@@ -16,3 +16,6 @@ export { PurchaseOrderDetail } from './pages/PurchaseOrderDetail'
 export { PurchaseGrnList } from './pages/PurchaseGrnList'
 export { PurchaseGrnForm } from './pages/PurchaseGrnForm'
 export { PurchaseGrnDetail } from './pages/PurchaseGrnDetail'
+
+export { PurchaseInvoiceList } from './pages/PurchaseInvoiceList'
+export { PurchaseInvoiceDetail } from './pages/PurchaseInvoiceDetail'

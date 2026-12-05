@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { createProcess, deleteProcess, listProcesses, updateProcess } from '@/api/processes'
 import type { ApiProcess, CreateProcessPayload, UpdateProcessPayload } from '@/types/api/production'
 import type { Process } from '@/types/production'
+import type { LookupOptions } from '@/hooks/usePagedLookup'
 
 function toProcess(api: ApiProcess): Process {
   return {
@@ -16,11 +17,16 @@ function toProcess(api: ApiProcess): Process {
   }
 }
 
-export function useProcesses(page = 1, perPage = 200) {
+export function useProcesses(
+  page = 1,
+  perPage = 200,
+  { search, enabled = true }: LookupOptions = {},
+) {
   const query = useQuery({
-    queryKey: ['production', 'processes', page, perPage],
-    queryFn: () => listProcesses(page, perPage),
+    queryKey: ['production', 'processes', page, perPage, search ?? ''],
+    queryFn: () => listProcesses(page, perPage, search),
     placeholderData: keepPreviousData,
+    enabled,
   })
   return {
     ...query,

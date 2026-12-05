@@ -1,6 +1,5 @@
 import { PlusOutlined } from '@ant-design/icons'
 import { App, Button, Col, DatePicker, Form, Row, Select, Typography } from 'antd'
-import { loadMoreRender } from '@/components/ui/loadMoreRender'
 import dayjs from 'dayjs'
 import type { FC } from 'react'
 import { useState } from 'react'
@@ -11,8 +10,10 @@ import { useEmployees } from '@/modules/hr/hooks/useEmployees'
 import { useProcurementItems } from '@/modules/procurement/hooks/useProcurementItems'
 import type { DirectIssueLine } from '@/types/api/inventory'
 import { useCreateDirectStockIssue } from '../hooks/useStockIssues'
+import { useStockBalances } from '../hooks/useStockBalance'
 import { ItemLotAllocator, parseLotKey } from './ItemLotAllocator'
 import { deferMount } from '@/components/ui/deferMount'
+import { usePagedLookup } from '@/hooks/usePagedLookup'
 
 interface ItemLine {
   itemId: string
@@ -33,8 +34,8 @@ const DirectStockIssueFormDrawerInner: FC<DirectStockIssueFormDrawerProps> = ({
   const [form] = Form.useForm<{ issuedTo: string; issueDate?: dayjs.Dayjs }>()
   const [itemLines, setItemLines] = useState<ItemLine[]>([])
   const [pendingItemId, setPendingItemId] = useState<string>()
-  const { data: items, loadMore: loadMoreItems, hasMore: hasMoreItems } = useProcurementItems()
-  const { data: employees } = useEmployees()
+  const { data: items, select: itemsSelect } = useProcurementItems(false)
+  const { data: employees, select: employeesSelect } = usePagedLookup(useEmployees)
   const { mutateAsync: createDirectIssue, isPending } = useCreateDirectStockIssue()
 
   const itemOptions = items
@@ -107,6 +108,9 @@ const DirectStockIssueFormDrawerInner: FC<DirectStockIssueFormDrawerProps> = ({
     }
   }
 
+  // Every line's lots in one request rather than one per line.
+  const lots = useStockBalances(itemLines.map(line => line.itemId))
+
   return (
     <FormDrawer
       title="Direct Stock Issue"
@@ -128,6 +132,7 @@ const DirectStockIssueFormDrawerInner: FC<DirectStockIssueFormDrawerProps> = ({
               >
                 <Select
                   placeholder="Select employee"
+                  {...employeesSelect}
                   options={employeeOptions}
                   showSearch
                   filterOption={(input, option) =>
@@ -159,7 +164,7 @@ const DirectStockIssueFormDrawerInner: FC<DirectStockIssueFormDrawerProps> = ({
                 value={pendingItemId}
                 onChange={setPendingItemId}
                 options={itemOptions}
-                popupRender={loadMoreRender(hasMoreItems, loadMoreItems)}
+                {...itemsSelect}
                 showSearch
                 allowClear
                 filterOption={(input, option) =>
@@ -202,6 +207,8 @@ const DirectStockIssueFormDrawerInner: FC<DirectStockIssueFormDrawerProps> = ({
               <ItemLotAllocator
                 key={line.itemId}
                 itemId={line.itemId}
+                rows={lots.rowsFor(line.itemId)}
+                loadingRows={lots.isLoadingFor(line.itemId)}
                 title={line.itemLabel}
                 qtyLabel="Issue Qty"
                 values={line.qtyByLot}

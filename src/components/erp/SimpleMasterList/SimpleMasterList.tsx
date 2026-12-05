@@ -1,11 +1,12 @@
 import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons'
-import { App, Button, Card, Form } from 'antd'
+import { App, Button, Card, Col, Form, Input, Row } from 'antd'
 import type { FormInstance, FormProps, TableColumnsType, TableProps } from 'antd'
 import type { ReactNode } from 'react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { DataTable } from '@/components/ui/DataTable'
 import { FormDrawer } from '@/components/ui/FormDrawer'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { usePagePermission } from '@/hooks/usePagePermission'
 import { useModulePermission } from '@/store/permissionStore'
 import type { TableActionItem } from '@/components/ui'
@@ -45,6 +46,13 @@ export interface SimpleMasterListProps<T extends { id: string }> {
    *  list belongs to a different module than the page hosting it (e.g. the
    *  inspection-parameters drawer opened from the BOM page). */
   moduleKey?: string
+  /** Shows a search box and reports what was typed (trimmed, debounced) — pass
+   *  it to the list hook as ERP-BE's `search`. Left out, there is no box. */
+  onSearch?: (term: string) => void
+  searchPlaceholder?: string
+  /** Fires whenever the add/edit drawer opens — lets a page hold its form's
+   *  dropdown lookups until the form is actually used. */
+  onOpen?: () => void
 }
 
 export function SimpleMasterList<T extends { id: string }>({
@@ -68,6 +76,9 @@ export function SimpleMasterList<T extends { id: string }>({
   pagination,
   embedded = false,
   moduleKey,
+  onSearch,
+  searchPlaceholder = 'Search...',
+  onOpen,
 }: SimpleMasterListProps<T>) {
   const { modal, message } = App.useApp()
   const route = usePagePermission()
@@ -77,11 +88,18 @@ export function SimpleMasterList<T extends { id: string }>({
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<T | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [searchInput, setSearchInput] = useState('')
+  const searchTerm = useDebouncedValue(searchInput.trim(), 300)
+
+  useEffect(() => {
+    onSearch?.(searchTerm)
+  }, [searchTerm, onSearch])
 
   const openCreate = () => {
     setEditing(null)
     form.resetFields()
     setOpen(true)
+    onOpen?.()
   }
 
   const openEdit = (record: T) => {
@@ -89,6 +107,7 @@ export function SimpleMasterList<T extends { id: string }>({
     form.resetFields()
     form.setFieldsValue(getInitialValues ? getInitialValues(record) : record)
     setOpen(true)
+    onOpen?.()
   }
 
   const handleOk = async () => {
@@ -212,7 +231,20 @@ export function SimpleMasterList<T extends { id: string }>({
             </Button>
           ) : undefined
         }
-      />
+      >
+        {onSearch && (
+          <Row gutter={[12, 12]}>
+            <Col xs={24} sm={12} md={8}>
+              <Input.Search
+                placeholder={searchPlaceholder}
+                value={searchInput}
+                onChange={e => setSearchInput(e.target.value)}
+                allowClear
+              />
+            </Col>
+          </Row>
+        )}
+      </PageHeader>
 
       <Card
         style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}

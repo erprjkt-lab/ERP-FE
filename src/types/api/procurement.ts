@@ -25,12 +25,15 @@ export interface ApiPurchaseRequisition {
   department?: ApiDepartment
   priority: string
   status: string
+  /** status, or ENQUIRY_CREATED for an approved PR whose items are all enquired. */
+  display_status?: string
   remarks: string | null
   approved_by: number | null
   approved_by_employee?: ApiEmployee
   approved_at: string | null
   items?: ApiPurchaseRequisitionItem[]
   created_at: string | null
+  updated_at?: string | null
   created_by: number | null
   updated_by: number | null
 }
@@ -94,6 +97,8 @@ export interface ApiPurchaseEnquirySupplier {
 export interface ApiPurchaseEnquiry {
   id: number
   enquiry_number: string
+  /** The PO raised from this enquiry (ERP-BE 915e7f3). */
+  purchase_order_id?: number | null
   enquiry_date: string
   enquiry_due_date: string | null
   priority: string
@@ -302,6 +307,7 @@ export interface ApiPurchaseOrder {
   updated_by: number | null
   approved_by: number | null
   created_at: string | null
+  updated_at?: string | null
 }
 
 export interface PurchaseOrderItemPayload {
@@ -384,6 +390,7 @@ export interface ApiGrn {
   remark: string | null
   items?: ApiGrnItem[]
   created_at: string | null
+  updated_at?: string | null
   created_by: number | null
   updated_by: number | null
 }
@@ -459,11 +466,15 @@ export interface ApiGrnItemRow {
   location_code: string | null
   location_name: string | null
   accepted_qty: number | string | null
+  /** Qty already billed on purchase invoices (ERP-BE 913e6af). */
+  billed_qty?: number | string | null
   rejected_qty: number | string | null
   short_qty: number | string | null
   line_status: number
   remark: string | null
   has_inspection_report?: boolean
+  /** An approved incoming inspection (IIR) is on file for this line. */
+  has_approved_inspection_report?: boolean
 }
 
 export interface ApiPurchaseOrderItemRow {
@@ -480,6 +491,10 @@ export interface ApiPurchaseOrderItemRow {
   item_code: string | null
   item_name: string | null
   item_type: string | null
+  /** ERP-BE 56d465d — absent on a server not yet carrying it. */
+  batch_tracking?: boolean
+  heat_tracking?: boolean
+  serial_tracking?: boolean
   ordered_qty: number | string
   received_qty: number | string
   pending_qty: number
@@ -514,4 +529,87 @@ export interface ApiPurchaseEnquiryItemRow {
   required_date: string | null
   preferred_delivery_date: string | null
   remarks: string | null
+  /** Order raised from this enquiry, if any. */
+  purchase_order_id?: number | null
+  purchase_order_number?: string | null
+}
+
+// ---------- Purchase Invoice — GET/POST /purchase-invoices, /purchase-invoices/from-grn ----------
+// Vendor AP bill. Never moves stock (that happened at GRN QC-accept); a GRN-linked
+// line reserves billed_qty on its grn_item, bounded by accepted_qty.
+
+export interface ApiPurchaseInvoiceItem {
+  id: number
+  grn_item_id: number | null
+  item_id: number
+  item_code?: string | null
+  item_name?: string | null
+  uom_id: number
+  uom_name?: string | null
+  qty: number | string
+  rate: number | string
+  /** Set only when the billed rate overrides the GRN line's rate. */
+  grn_rate: number | string | null
+  discount_percent: number | string | null
+  discount_amount: number | string | null
+  tax_percent: number | string | null
+  tax_amount: number | string | null
+  line_total: number | string
+  item_remark: string | null
+}
+
+export interface ApiPurchaseInvoice {
+  id: number
+  invoice_number: string
+  supplier_id: number
+  supplier_name?: string | null
+  supplier_invoice_no: string | null
+  supplier_invoice_date: string | null
+  invoice_date: string | null
+  taxable_amount: number | string | null
+  tax_amount: number | string | null
+  net_amount: number | string | null
+  status: string
+  remarks: string | null
+  items?: ApiPurchaseInvoiceItem[]
+  created_at: string | null
+  created_by: number | null
+  updated_by: number | null
+}
+
+interface PurchaseInvoiceHeaderPayload {
+  supplier_invoice_no?: string | null
+  supplier_invoice_date?: string | null
+  remarks?: string | null
+}
+
+export interface PurchaseInvoiceItemPayload {
+  item_id: number
+  uom_id: number
+  qty: number
+  rate: number
+  discount_percent?: number | null
+  tax_percent?: number | null
+  item_remark?: string | null
+}
+
+export interface PurchaseInvoicePayload extends PurchaseInvoiceHeaderPayload {
+  supplier_id: number
+  invoice_date: string
+  items: PurchaseInvoiceItemPayload[]
+}
+
+export interface PurchaseInvoiceFromGrnItemPayload {
+  grn_item_id: number
+  qty: number
+  /** Omit to bill at the GRN line's rate. */
+  rate?: number | null
+  discount_percent?: number | null
+  tax_percent?: number | null
+  item_remark?: string | null
+}
+
+export interface PurchaseInvoiceFromGrnPayload extends PurchaseInvoiceHeaderPayload {
+  invoice_date?: string | null
+  items: PurchaseInvoiceFromGrnItemPayload[]
 }

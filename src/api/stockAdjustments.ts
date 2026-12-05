@@ -5,6 +5,10 @@ import type { ApiStockAdjustment, CreateStockAdjustmentPayload } from '@/types/a
 /** Mirrors StockAdjustmentController::index()'s filters. No `search` there, so the
  *  adjustment-number match stays client-side. */
 export interface StockAdjustmentListParams {
+  /** Document number or item name, matched on ERP-BE. */
+  search?: string
+  page?: number
+  perPage?: number
   status?: string | null
   locationId?: string | null
   fromDate?: string | null
@@ -16,11 +20,13 @@ export function listStockAdjustments(
 ): Promise<PaginatedEnvelope<ApiStockAdjustment>> {
   return apiRequest('/api/v1/stock-adjustments', {
     query: {
-      per_page: 100,
+      page: params.page ?? 1,
+      per_page: params.perPage ?? 100,
       ...(params.status ? { status: params.status } : {}),
       ...(params.locationId ? { location_id: params.locationId } : {}),
       ...(params.fromDate ? { from_date: params.fromDate } : {}),
       ...(params.toDate ? { to_date: params.toDate } : {}),
+      ...(params.search ? { search: params.search } : {}),
     },
   })
 }
@@ -45,7 +51,7 @@ export function approveStockAdjustment(id: number): Promise<ApiEnvelope<ApiStock
 
 export function updateStockAdjustment(
   id: number,
-  payload: Partial<CreateStockAdjustmentPayload>,
+  payload: Partial<CreateStockAdjustmentPayload> & { updated_at?: string },
 ): Promise<ApiEnvelope<ApiStockAdjustment>> {
   return apiRequest(`/api/v1/stock-adjustments/${id}`, { method: 'PUT', body: payload })
 }

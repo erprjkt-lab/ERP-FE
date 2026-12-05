@@ -18,6 +18,7 @@ import { useHsnGstAutofill } from '../hooks/useHsnGstAutofill'
 import { useUoms } from '../hooks/useUoms'
 import type { RawMaterialInput } from '../store/mastersStore'
 import { getErrorMessage } from '@/api/client'
+import { savedLabels, usePagedLookup } from '@/hooks/usePagedLookup'
 
 export const RawMaterialForm: FC = () => {
   const { id } = useParams()
@@ -32,10 +33,19 @@ export const RawMaterialForm: FC = () => {
   const { data: rawMaterial } = useRawMaterial(id)
   const { mutateAsync: createRawMaterial, isPending: creating } = useCreateRawMaterial()
   const { mutateAsync: updateRawMaterial, isPending: updating } = useUpdateRawMaterial()
-  const { data: categories = [] } = useItemCategories()
-  const { data: uoms = [] } = useUoms()
-  const { hsnCodeOptions, onValuesChange: autofillGst } = useHsnGstAutofill(form)
-  const { data: materialGrades = [] } = useMaterialGrades()
+  const { data: categories, select: categoriesSelect } = usePagedLookup(useItemCategories, {
+    saved: savedLabels([[rawMaterial?.categoryId, rawMaterial?.category]]),
+  })
+  const { data: uoms, select: uomsSelect } = usePagedLookup(useUoms, {
+    saved: savedLabels([
+      [rawMaterial?.uomId, rawMaterial?.uom],
+      [rawMaterial?.alternateUomId, rawMaterial?.alternateUom],
+    ]),
+  })
+  const { hsnCodeOptions, hsnSelect, onValuesChange: autofillGst } = useHsnGstAutofill(form)
+  const { data: materialGrades, select: materialGradesSelect } = usePagedLookup(useMaterialGrades, {
+    saved: savedLabels([[rawMaterial?.materialGradeId, rawMaterial?.materialGrade]]),
+  })
 
   const categoryOptions = categories.map(c => ({ label: c.name, value: String(c.id) }))
   const uomOptions = uoms.map(u => ({ label: u.name, value: String(u.id) }))
@@ -165,6 +175,7 @@ export const RawMaterialForm: FC = () => {
                   label="Category"
                   name="categoryId"
                   fieldType="select"
+                  {...categoriesSelect}
                   options={categoryOptions}
                   rules={[{ required: true, message: 'Category is required' }]}
                 />
@@ -177,6 +188,7 @@ export const RawMaterialForm: FC = () => {
                   label="UOM"
                   name="uomId"
                   fieldType="select"
+                  {...uomsSelect}
                   options={uomOptions}
                   rules={[{ required: true, message: 'UOM is required' }]}
                 />
@@ -186,6 +198,7 @@ export const RawMaterialForm: FC = () => {
                   label="Alternate UOM"
                   name="alternateUomId"
                   fieldType="select"
+                  {...uomsSelect}
                   options={uomOptions}
                 />
               </Col>
@@ -194,6 +207,7 @@ export const RawMaterialForm: FC = () => {
                   label="HSN Code"
                   name="hsnCode"
                   fieldType="select"
+                  {...hsnSelect}
                   options={hsnCodeOptions}
                 />
               </Col>
@@ -246,6 +260,7 @@ export const RawMaterialForm: FC = () => {
                   label="Material Grade"
                   name="materialGradeId"
                   fieldType="select"
+                  {...materialGradesSelect}
                   options={materialGradeOptions}
                 />
               </Col>

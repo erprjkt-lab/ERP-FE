@@ -5,8 +5,9 @@ import type { ApiJobCard, CreateJobCardPayload, JobCardFilters } from '@/types/a
 export function listJobCards(
   filters: JobCardFilters = {},
   perPage = 200,
+  page = 1,
 ): Promise<PaginatedEnvelope<ApiJobCard>> {
-  return apiRequest('/api/v1/job-cards', { query: { ...filters, per_page: perPage } })
+  return apiRequest('/api/v1/job-cards', { query: { ...filters, per_page: perPage, page } })
 }
 
 export function getJobCard(id: number): Promise<ApiEnvelope<ApiJobCard>> {

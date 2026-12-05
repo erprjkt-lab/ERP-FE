@@ -3,18 +3,18 @@ import { Button, Card, Col, Input, Row, Tag } from 'antd'
 import type { TableColumnsType } from 'antd'
 import type { FC } from 'react'
 import { useState } from 'react'
+import type { DateRangeParams } from '@/api/dateRange'
 import { DataTable } from '@/components/ui/DataTable'
+import { DateRangeFilter, dateRangeKey } from '@/components/ui/DateRangeFilter'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
+import { useServerPagination } from '@/hooks/useServerPagination'
 import { ITEM_TYPE_RAW_MATERIAL } from '@/modules/procurement/constants'
-import { useGrns } from '@/modules/procurement/hooks/usePurchaseGrns'
-import type { GrnItem } from '@/types/procurement'
+import { useGrnItems } from '@/modules/procurement/hooks/usePurchaseGrns'
+import type { GrnItemRow } from '@/types/procurement'
 import { IncomingInspectionDrawer } from '../components/IncomingInspectionDrawer'
 
-interface RmLineRow extends GrnItem {
-  grnNo: string
-}
-
-const getColumns = (onOpen: (record: RmLineRow) => void): TableColumnsType<RmLineRow> => [
+const getColumns = (onOpen: (record: GrnItemRow) => void): TableColumnsType<GrnItemRow> => [
   { title: 'GRN No', dataIndex: 'grnNo', key: 'grnNo', width: 130 },
   {
     title: 'Item',
@@ -26,8 +26,7 @@ const getColumns = (onOpen: (record: RmLineRow) => void): TableColumnsType<RmLin
     title: 'IIR Status',
     key: 'iirStatus',
     width: 170,
-    // The GRN response carries this per line, so the whole table costs one
-    // request rather than one per row.
+    // ERP-BE flags this per GRN line, so the whole page costs one request.
     render: (_, r) =>
       r.hasApprovedInspectionReport ? (
         <Tag color="green">Approved IIR on file</Tag>
@@ -48,37 +47,39 @@ const getColumns = (onOpen: (record: RmLineRow) => void): TableColumnsType<RmLin
 ]
 
 export const IirList: FC = () => {
-  const [search, setSearch] = useState('')
-  const [activeLine, setActiveLine] = useState<RmLineRow>()
-  const { data: grns, isLoading } = useGrns()
-
-  const rmLines: RmLineRow[] = grns.flatMap(grn =>
-    grn.items
-      .filter(item => item.itemType === ITEM_TYPE_RAW_MATERIAL)
-      .map(item => ({ ...item, grnNo: grn.grnNo })),
+  const [searchInput, setSearchInput] = useState('')
+  const [dates, setDates] = useState<DateRangeParams>({})
+  const [activeLine, setActiveLine] = useState<GrnItemRow>()
+  // Raw-material GRN lines, searched (GRN no., item, batch) and paged on ERP-BE.
+  const search = useDebouncedValue(searchInput.trim(), 300)
+  const { page, pageSize, paginationProps } = useServerPagination(
+    20,
+    `${search}|${dateRangeKey(dates)}`,
   )
-
-  const filtered = rmLines.filter(line => {
-    if (!search) return true
-    const term = search.toLowerCase()
-    return (
-      line.grnNo.toLowerCase().includes(term) || (line.itemName ?? '').toLowerCase().includes(term)
-    )
+  const { data, meta, isLoading } = useGrnItems({
+    page,
+    perPage: pageSize,
+    itemType: ITEM_TYPE_RAW_MATERIAL,
+    search: search || undefined,
+    ...dates,
   })
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <PageHeader
         title="Incoming Inspection Reports (IIR)"
-        subtitle={`${filtered.length} of ${rmLines.length} raw material GRN lines`}
+        subtitle={`${meta?.total ?? 0} raw material GRN lines`}
         breadcrumbs={[{ label: 'Quality' }, { label: 'IIR' }]}
       >
         <Row gutter={[12, 12]} align="middle">
+          <Col xs={24} sm={12} md={7}>
+            <DateRangeFilter value={dates} onChange={setDates} />
+          </Col>
           <Col xs={24} sm={12} md={8}>
             <Input.Search
-              placeholder="Search by GRN no. or item..."
-              value={search}
-              onChange={e => setSearch(e.target.value)}
+              placeholder="Search by GRN no., item or batch..."
+              value={searchInput}
+              onChange={e => setSearchInput(e.target.value)}
               allowClear
             />
           </Col>
@@ -91,11 +92,12 @@ export const IirList: FC = () => {
           body: { flex: 1, minHeight: 0, padding: 0, display: 'flex', flexDirection: 'column' },
         }}
       >
-        <DataTable<RmLineRow>
+        <DataTable<GrnItemRow>
           columns={getColumns(record => setActiveLine(record))}
-          dataSource={filtered}
+          dataSource={data}
           rowKey="id"
           loading={isLoading}
+          pagination={paginationProps(meta?.total)}
           totalLabel="raw material lines"
           fillHeight
           locale={{ emptyText: 'No raw material GRN lines found.' }}

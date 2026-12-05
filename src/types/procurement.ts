@@ -48,6 +48,8 @@ export interface PurchaseRequisition extends BaseEntity {
   departmentName?: string
   priority: Priority
   status: PurchaseRequisitionStatus
+  /** Decided by ERP-BE: status, or ENQUIRY_CREATED once every item is enquired. */
+  displayStatus?: PurchaseRequisitionStatus | 'ENQUIRY_CREATED'
   remarks?: string
   items: PurchaseRequisitionItem[]
   createdBy: string
@@ -88,6 +90,7 @@ export interface PurchaseEnquirySupplier {
 
 export interface PurchaseEnquiry extends BaseEntity {
   enquiryNumber: string
+  purchaseOrderId?: string
   enquiryDate: string
   enquiryDueDate?: string | null
   priority: Priority
@@ -135,7 +138,15 @@ export interface SupplierQuotation extends BaseEntity {
   createdBy: string
 }
 
-export interface PurchaseOrderItem {
+/** An item's batch/heat/serial flags, carried on a document line so a GRN can
+ *  require the right fields without looking the item up. */
+export interface ItemTracking {
+  batchTracking?: boolean
+  heatTracking?: boolean
+  serialTracking?: boolean
+}
+
+export interface PurchaseOrderItem extends ItemTracking {
   id: ID
   supplierQuotationItemId?: ID | null
   purchaseEnquiryItemId?: ID | null
@@ -248,12 +259,15 @@ export interface GrnItemRow {
   heatNo?: string
   locationName?: string
   acceptedQty: number | null
+  /** Qty already billed on purchase invoices. */
+  billedQty: number
   rejectedQty: number | null
   lineStatus: GrnLineStatus
   hasInspectionReport: boolean
+  hasApprovedInspectionReport: boolean
 }
 
-export interface PurchaseOrderItemRow {
+export interface PurchaseOrderItemRow extends ItemTracking {
   id: ID
   purchaseOrderId: ID
   poNumber: string
@@ -288,4 +302,42 @@ export interface PurchaseEnquiryItemRow {
   requiredQty: number
   uomName?: string
   requiredDate?: string
+  purchaseOrderId?: ID
+}
+
+export type PurchaseInvoiceStatus = 'DRAFT' | 'POSTED' | 'CANCELLED'
+
+export interface PurchaseInvoiceItem {
+  id: ID
+  grnItemId: ID | null
+  itemId: ID
+  itemCode?: string
+  itemName?: string
+  uomName?: string
+  qty: number
+  rate: number
+  grnRate: number | null
+  discountPercent: number
+  discountAmount: number
+  taxPercent: number
+  taxAmount: number
+  lineTotal: number
+  itemRemark: string | null
+}
+
+export interface PurchaseInvoice {
+  id: ID
+  invoiceNumber: string
+  supplierId: ID
+  supplierName?: string
+  supplierInvoiceNo: string | null
+  supplierInvoiceDate: string | null
+  invoiceDate: string
+  taxableAmount: number
+  taxAmount: number
+  netAmount: number
+  status: PurchaseInvoiceStatus
+  remarks: string | null
+  items: PurchaseInvoiceItem[]
+  createdAt: string
 }

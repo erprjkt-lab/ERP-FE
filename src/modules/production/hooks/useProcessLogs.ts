@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { fetchAllPages } from '@/api/fetchAllPages'
 import { createProcessLog, deleteProcessLog, listProcessLogs } from '@/api/processLogs'
 import type { ApiProcessLog, CreateProcessLogPayload } from '@/types/api/production'
 import type { ProcessLog } from '@/types/production'
@@ -31,7 +32,12 @@ function toProcessLog(api: ApiProcessLog): ProcessLog {
 export function useProcessLogs(jobCardId: string | undefined) {
   const query = useQuery({
     queryKey: ['production', 'processLogs', jobCardId],
-    queryFn: async () => (await listProcessLogs(Number(jobCardId))).data.map(toProcessLog),
+    // Every log, not the first page: the job card's progress figures are summed
+    // from them, and a long-running card easily passes a few hundred logs.
+    queryFn: async () =>
+      (await fetchAllPages(page => listProcessLogs(Number(jobCardId), 200, page))).map(
+        toProcessLog,
+      ),
     enabled: !!jobCardId,
   })
   return { ...query, data: query.data ?? [], isLoading: query.isLoading }

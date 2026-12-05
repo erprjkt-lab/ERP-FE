@@ -11,6 +11,8 @@ import type { FC } from 'react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { usePagePermission } from '@/hooks/usePagePermission'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
+import { useServerPagination } from '@/hooks/useServerPagination'
 import { getErrorMessage } from '@/api/client'
 import { DataTable } from '@/components/ui/DataTable'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -26,6 +28,8 @@ import {
 } from '../hooks/useStockAdjustments'
 import { useInventoryFilters, useInventoryStore } from '../store/inventoryStore'
 import { formatDateTime } from '@/utils/date'
+import { DateRangeFilter, dateRangeKey } from '@/components/ui/DateRangeFilter'
+import type { DateRangeParams } from '@/api/dateRange'
 
 const STATUS_OPTIONS = Object.entries(STOCK_ADJUSTMENT_STATUS_LABELS).map(([value, label]) => ({
   value,
@@ -133,7 +137,27 @@ export const StockAdjustmentList: FC = () => {
   const { modal, message } = App.useApp()
   const { canWrite, canModify, canDelete, canApprove } = usePagePermission()
   const filters = useInventoryFilters('adjustment')
-  const { data: adjustments, isLoading } = useStockAdjustments({ status: filters.status })
+  // Paged and status-filtered on ERP-BE. Its endpoint has no search yet, so the
+  // search box still matches within the page in hand (hence the larger page).
+  // Number / item-name search runs on ERP-BE across every page.
+  const search = useDebouncedValue(filters.search.trim(), 300)
+  // Date window, filtered on ERP-BE across every page.
+  const [dates, setDates] = useState<DateRangeParams>({})
+  const { page, pageSize, paginationProps } = useServerPagination(
+    20,
+    `${filters.status ?? ''}|${search}|${dateRangeKey(dates)}`,
+  )
+  const {
+    data: adjustments,
+    meta,
+    isLoading,
+  } = useStockAdjustments({
+    page,
+    perPage: pageSize,
+    status: filters.status,
+    search: search || undefined,
+    ...dates,
+  })
   const { mutateAsync: deleteAdjustment } = useDeleteStockAdjustment()
   const { mutateAsync: approve } = useApproveStockAdjustment()
   const setFilter = useInventoryStore(s => s.setFilter)
@@ -185,17 +209,13 @@ export const StockAdjustmentList: FC = () => {
     can: { modify: canModify, delete: canDelete, approve: canApprove },
   }
 
-  // Status comes filtered from ERP-BE; only the number match stays local.
-  const filtered = adjustments.filter(
-    adj =>
-      !filters.search || adj.adjustmentNumber.toLowerCase().includes(filters.search.toLowerCase()),
-  )
+  const filtered = adjustments
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <PageHeader
         title="Stock Adjustments"
-        subtitle={`${filtered.length} of ${adjustments.length} adjustments`}
+        subtitle={`${filtered.length} of ${meta?.total ?? adjustments.length} adjustments`}
         breadcrumbs={[{ label: 'Inventory' }, { label: 'Stock Adjustments' }]}
         actions={
           canWrite ? (
@@ -210,6 +230,9 @@ export const StockAdjustmentList: FC = () => {
         }
       >
         <Row gutter={[12, 12]} align="middle">
+          <Col xs={24} sm={12} md={7}>
+            <DateRangeFilter value={dates} onChange={setDates} />
+          </Col>
           <Col xs={24} sm={12} md={8}>
             <Input.Search
               placeholder="Search by adjustment #..."
@@ -246,6 +269,7 @@ export const StockAdjustmentList: FC = () => {
           rowKey="id"
           loading={isLoading}
           totalLabel="adjustments"
+          pagination={paginationProps(meta?.total)}
           fillHeight
           rowActions={record => getAdjustmentActions(record, rowActions)}
           onRow={record => ({

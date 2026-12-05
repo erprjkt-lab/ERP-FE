@@ -23,7 +23,7 @@ import { useProcurementItems } from '../hooks/useProcurementItems'
 import { useCreatePurchaseOrderDirect } from '../hooks/usePurchaseOrders'
 import type { PurchaseOrderItemInput } from '../hooks/usePurchaseOrders'
 import { getErrorMessage } from '@/api/client'
-import { loadMoreRender } from '@/components/ui/loadMoreRender'
+import { usePagedLookup } from '@/hooks/usePagedLookup'
 
 interface ItemRowValues {
   itemId: string
@@ -41,8 +41,8 @@ export const PurchaseOrderForm: FC = () => {
   const { message } = App.useApp()
   const [form] = Form.useForm()
 
-  const { data: suppliers = [] } = useSuppliers()
-  const { data: items, loadMore: loadMoreItems, hasMore: hasMoreItems } = useProcurementItems()
+  const { data: suppliers, select: suppliersSelect } = usePagedLookup(useSuppliers)
+  const { data: items, select: itemsSelect } = useProcurementItems(false)
   const { mutateAsync: createDirect, isPending: creating } = useCreatePurchaseOrderDirect()
 
   const supplierOptions = suppliers.map(s => ({ label: `${s.code} — ${s.name}`, value: s.id }))
@@ -147,6 +147,7 @@ export const PurchaseOrderForm: FC = () => {
                 >
                   <Select
                     placeholder="Select supplier"
+                    {...suppliersSelect}
                     options={supplierOptions}
                     showSearch
                     filterOption={(input, option) =>
@@ -227,7 +228,7 @@ export const PurchaseOrderForm: FC = () => {
                             <Select
                               placeholder="Select item"
                               options={itemOptions}
-                              popupRender={loadMoreRender(hasMoreItems, loadMoreItems)}
+                              {...itemsSelect}
                               showSearch
                               filterOption={(input, option) =>
                                 String(option?.label ?? '')

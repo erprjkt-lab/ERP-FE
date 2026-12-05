@@ -16,6 +16,7 @@ import { useModulePermission } from '@/store/permissionStore'
 import { DataTable } from '@/components/ui/DataTable'
 import { SUMMARY_PROPS } from '@/components/erp/detailSummary'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { PrintButton } from '@/components/ui/PrintButton'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import type { DeliveryChallan, SalesOrderItem } from '@/types/sales'
 import { DeliveryChallanFormDrawer } from '../components/DeliveryChallanFormDrawer'
@@ -216,6 +217,10 @@ export const SalesOrderDetail: FC = () => {
             <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/sales/orders')}>
               Back
             </Button>
+            <PrintButton
+              path={`/api/v1/sales-orders/${order.id}/pdf`}
+              fileName={order.orderNumber}
+            />
             {/* Backend only permits edits while the order is still a draft. */}
             {canModify && (
               <Button icon={<EditOutlined />} disabled={!isDraft} onClick={() => setEditOpen(true)}>

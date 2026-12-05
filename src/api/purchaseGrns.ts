@@ -1,4 +1,5 @@
 import { apiRequest } from '@/api/client'
+import { dateRangeQuery } from '@/api/dateRange'
 import type { ApiEnvelope, ItemListParams, PaginatedEnvelope } from '@/types/api'
 import type {
   ApiGrn,
@@ -9,17 +10,6 @@ import type {
   QcResultPayload,
 } from '@/types/api/procurement'
 
-export interface ListGrnsQuery {
-  status?: number
-  supplier_id?: number
-  from_date?: string
-  to_date?: string
-}
-
-export function listGrns(query: ListGrnsQuery = {}): Promise<PaginatedEnvelope<ApiGrn>> {
-  return apiRequest('/api/v1/grn', { query: { ...query, per_page: 100 } })
-}
-
 export function getGrn(id: number): Promise<ApiEnvelope<ApiGrn>> {
   return apiRequest(`/api/v1/grn/${id}`)
 }
@@ -28,7 +18,10 @@ export function createGrn(payload: GrnPayload): Promise<ApiEnvelope<ApiGrn>> {
   return apiRequest('/api/v1/grn', { method: 'POST', body: payload })
 }
 
-export function updateGrn(id: number, payload: GrnUpdatePayload): Promise<ApiEnvelope<ApiGrn>> {
+export function updateGrn(
+  id: number,
+  payload: GrnUpdatePayload & { updated_at?: string },
+): Promise<ApiEnvelope<ApiGrn>> {
   return apiRequest(`/api/v1/grn/${id}`, { method: 'PUT', body: payload })
 }
 
@@ -44,14 +37,26 @@ export function saveGrnItemQc(
 }
 
 // Flat one-row-per-GRN-line listing (joined with GRN, supplier, PO, item and location).
+export type GrnItemListParams = ItemListParams & {
+  itemType?: number
+  supplierId?: string
+  /** Only lines with accepted qty still to bill (ERP-BE `pending_billing`). */
+  pendingBilling?: boolean
+}
+
 export function listGrnItems(
-  params: ItemListParams = {},
+  params: GrnItemListParams = {},
 ): Promise<PaginatedEnvelope<ApiGrnItemRow>> {
   return apiRequest('/api/v1/grn-items', {
     query: {
+      ...dateRangeQuery(params),
       page: params.page ?? 1,
       per_page: params.perPage ?? 20,
       ...(params.status ? { line_status: params.status } : {}),
+      ...(params.itemType ? { item_type: params.itemType } : {}),
+      ...(params.supplierId ? { supplier_id: params.supplierId } : {}),
+      ...(params.search ? { search: params.search } : {}),
+      ...(params.pendingBilling ? { pending_billing: 1 } : {}),
     },
   })
 }

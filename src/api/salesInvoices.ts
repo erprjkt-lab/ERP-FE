@@ -1,5 +1,5 @@
 import { apiRequest } from '@/api/client'
-import { useAuthStore } from '@/store/authStore'
+import { dateRangeQuery } from '@/api/dateRange'
 import type { ApiEnvelope, ItemListParams, PaginatedEnvelope } from '@/types/api'
 import type {
   ApiSalesInvoice,
@@ -9,10 +9,14 @@ import type {
 } from '@/types/api/sales'
 
 export interface SalesInvoiceListParams {
+  fromDate?: string
+  toDate?: string
   page?: number
   perPage?: number
   status?: string | null
   partyId?: string | null
+  /** Matched on ERP-BE (invoice no., party name, …). */
+  search?: string
 }
 
 export function listSalesInvoices(
@@ -24,6 +28,8 @@ export function listSalesInvoices(
       per_page: params.perPage ?? 20,
       ...(params.status ? { status: params.status } : {}),
       ...(params.partyId ? { party_id: params.partyId } : {}),
+      ...dateRangeQuery(params),
+      ...(params.search ? { search: params.search } : {}),
     },
   })
 }
@@ -56,32 +62,13 @@ export function deleteSalesInvoice(id: number): Promise<ApiEnvelope<null>> {
   return apiRequest(`/api/v1/sales-invoices/${id}`, { method: 'DELETE' })
 }
 
-// Binary response, so it can't go through apiRequest — same approach as the
-// delivery challan PDF download.
-export async function downloadSalesInvoicePdf(id: number, fileName: string): Promise<void> {
-  const token = useAuthStore.getState().token
-  const base = import.meta.env.VITE_API_BASE_URL
-  const response = await fetch(`${base}/api/v1/sales-invoices/${id}/pdf`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-  })
-  if (!response.ok) throw new Error('Failed to download the sales invoice PDF')
-  const blob = await response.blob()
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `${fileName}.pdf`
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  URL.revokeObjectURL(url)
-}
-
 // Flat one-row-per-invoice-line listing (joined with invoice, customer, item and UOM).
 export function listSalesInvoiceItems(
   params: ItemListParams = {},
 ): Promise<PaginatedEnvelope<ApiSalesInvoiceItemRow>> {
   return apiRequest('/api/v1/sales-invoice-items', {
     query: {
+      ...dateRangeQuery(params),
       page: params.page ?? 1,
       per_page: params.perPage ?? 20,
       ...(params.status ? { status: params.status } : {}),

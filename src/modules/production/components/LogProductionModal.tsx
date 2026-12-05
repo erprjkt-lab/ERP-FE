@@ -1,4 +1,4 @@
-import { Alert, App, Col, Form, InputNumber, Row, Space, Tag, Typography } from 'antd'
+import { Alert, App, Button, Col, Form, InputNumber, Row, Space, Tag, Typography } from 'antd'
 import type { TableColumnsType } from 'antd'
 import dayjs from 'dayjs'
 import type { FC } from 'react'
@@ -13,6 +13,7 @@ import { useCreateProcessLog } from '../hooks/useProcessLogs'
 import type { StepProgress } from '../utils/jobCardProgress'
 import { getErrorMessage } from '@/api/client'
 import { formatDateTime } from '@/utils/date'
+import { usePagedLookup } from '@/hooks/usePagedLookup'
 
 export interface LogProductionModalProps {
   open: boolean
@@ -58,8 +59,8 @@ export const LogProductionModal: FC<LogProductionModalProps> = ({
   const { message } = App.useApp()
   const [form] = Form.useForm<LogFormValues>()
 
-  const { data: employees = [] } = useEmployees()
-  const { data: shifts = [] } = useShifts()
+  const { data: employees, select: employeesSelect } = usePagedLookup(useEmployees)
+  const { data: shifts, select: shiftsSelect } = usePagedLookup(useShifts)
   const { mutateAsync: createLog, isPending } = useCreateProcessLog(jobCardId)
 
   const productionQty = Form.useWatch('productionQty', form) ?? 0
@@ -80,7 +81,9 @@ export const LogProductionModal: FC<LogProductionModalProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, step?.step.processId])
 
-  const handleOk = async () => {
+  // `keepOpen` is "Save & log next": an operator entering a shift's logs keeps
+  // the date, shift and operator and only re-types the quantities.
+  const handleOk = async (keepOpen = false) => {
     let values: LogFormValues
     try {
       values = await form.validateFields()
@@ -118,7 +121,18 @@ export const LogProductionModal: FC<LogProductionModalProps> = ({
         remark: values.remark || undefined,
       })
       message.success(`Logged ${productionQty} at ${step.step.processName}`)
-      onClose()
+      if (keepOpen) {
+        form.resetFields([
+          'productionQty',
+          'rejectedQty',
+          'bypassedQty',
+          'productionMinutes',
+          'downtimeMinutes',
+          'remark',
+        ])
+      } else {
+        onClose()
+      }
     } catch (error) {
       message.error(getErrorMessage(error))
     }
@@ -146,10 +160,23 @@ export const LogProductionModal: FC<LogProductionModalProps> = ({
       }
       open={open}
       onCancel={onClose}
-      onOk={handleOk}
+      onOk={() => handleOk()}
       okText="Save"
       confirmLoading={isPending}
       okButtonProps={{ disabled: blockedOnMaterial || pendingQty <= 0 }}
+      footer={(_, { OkBtn, CancelBtn }) => (
+        <>
+          <CancelBtn />
+          <Button
+            loading={isPending}
+            disabled={blockedOnMaterial || pendingQty <= 0}
+            onClick={() => handleOk(true)}
+          >
+            Save &amp; log next
+          </Button>
+          <OkBtn />
+        </>
+      )}
       width={880}
     >
       {blockedOnMaterial && (
@@ -256,6 +283,7 @@ export const LogProductionModal: FC<LogProductionModalProps> = ({
               label="Operator"
               name="operatorId"
               fieldType="select"
+              {...employeesSelect}
               options={employeeOptions}
               rules={[{ required: true, message: 'Operator is required' }]}
             />
@@ -265,6 +293,7 @@ export const LogProductionModal: FC<LogProductionModalProps> = ({
               label="Shift"
               name="shiftId"
               fieldType="select"
+              {...shiftsSelect}
               options={shifts.map(shift => ({ label: shift.name, value: shift.id }))}
               rules={[{ required: true, message: 'Shift is required' }]}
             />

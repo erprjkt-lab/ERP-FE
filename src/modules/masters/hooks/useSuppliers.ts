@@ -9,6 +9,7 @@ import {
 import type { ApiParty, CreatePartyPayload, PartyPayload } from '@/types/api/masters'
 import type { Supplier } from '@/types/masters'
 import type { SupplierInput } from '../store/mastersStore'
+import type { LookupOptions } from '@/hooks/usePagedLookup'
 
 // See useCustomers.ts for why cityId isn't resolvable from the API response.
 function toSupplier(api: ApiParty): Supplier {
@@ -68,12 +69,17 @@ function toCreatePayload(input: SupplierInput): CreatePartyPayload {
   return { ...buildPartyFields(input), party_name: input.name, mobile: input.mobile }
 }
 
-export function useSuppliers(page = 1, perPage = 100) {
+export function useSuppliers(
+  page = 1,
+  perPage = 100,
+  { search, enabled = true }: LookupOptions = {},
+) {
   const query = useQuery({
-    queryKey: ['suppliers', page, perPage],
-    queryFn: () => listSuppliers(page, perPage),
+    queryKey: ['suppliers', page, perPage, search ?? ''],
+    queryFn: () => listSuppliers(page, perPage, search),
     // Keeps the current page on screen while the next one loads.
     placeholderData: keepPreviousData,
+    enabled,
   })
 
   const data = query.data?.data.map(toSupplier)

@@ -3,7 +3,9 @@ import { App, Button, Card, Col, Input, Row, Select } from 'antd'
 import type { TableColumnsType } from 'antd'
 import type { FC } from 'react'
 import { useState } from 'react'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { usePagePermission } from '@/hooks/usePagePermission'
+import { useServerPagination } from '@/hooks/useServerPagination'
 import { DataTable } from '@/components/ui/DataTable'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { StatusBadge } from '@/components/ui/StatusBadge'
@@ -81,9 +83,17 @@ export const RawMaterialList: FC = () => {
   const { canWrite, canModify, canDelete } = usePagePermission()
   const [drawerState, setDrawerState] = useState<{ mode: 'add' } | { mode: 'edit'; id: string }>()
   const [inspectionItemId, setInspectionItemId] = useState<string>()
-  const { data: rawMaterials = [], isLoading } = useRawMaterials()
-  const { mutateAsync: deleteRawMaterial } = useDeleteRawMaterial()
   const filters = useMastersStore(s => s.rawMaterialFilters)
+  // Paged and searched (name/code) on ERP-BE. ERP-BE has no status filter for
+  // items yet, so status still narrows the current page only.
+  const search = useDebouncedValue(filters.search.trim(), 300)
+  const { page, pageSize, paginationProps } = useServerPagination(20, search)
+  const {
+    data: rawMaterials = [],
+    meta,
+    isLoading,
+  } = useRawMaterials(page, pageSize, true, true, search || undefined)
+  const { mutateAsync: deleteRawMaterial } = useDeleteRawMaterial()
   const setFilter = useMastersStore(s => s.setRawMaterialFilter)
   const resetFilters = useMastersStore(s => s.resetRawMaterialFilters)
 
@@ -114,9 +124,6 @@ export const RawMaterialList: FC = () => {
   }
 
   const filtered = rawMaterials.filter(r => {
-    if (filters.search && !r.name.toLowerCase().includes(filters.search.toLowerCase())) {
-      return false
-    }
     if (filters.status && r.status !== filters.status) return false
     return true
   })
@@ -125,7 +132,7 @@ export const RawMaterialList: FC = () => {
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <PageHeader
         title="Raw Materials"
-        subtitle={`${filtered.length} of ${rawMaterials.length} raw materials`}
+        subtitle={`${filtered.length} of ${meta?.total ?? rawMaterials.length} raw materials`}
         breadcrumbs={[{ label: 'Masters', href: '/masters' }, { label: 'Raw Materials' }]}
         actions={
           canWrite ? (
@@ -142,7 +149,7 @@ export const RawMaterialList: FC = () => {
         <Row gutter={[12, 12]} align="middle">
           <Col xs={24} sm={12} md={8}>
             <Input.Search
-              placeholder="Search by name..."
+              placeholder="Search by name or code..."
               value={filters.search}
               onChange={e => setFilter('search', e.target.value)}
               allowClear
@@ -173,6 +180,7 @@ export const RawMaterialList: FC = () => {
         <DataTable<RawMaterial>
           columns={columns}
           dataSource={filtered}
+          pagination={paginationProps(meta?.total)}
           rowKey="id"
           loading={isLoading}
           totalLabel="raw materials"

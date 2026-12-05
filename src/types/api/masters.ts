@@ -99,6 +99,8 @@ export interface ApiItemCategory {
   name: string
   code: string | null
   parent_id: number | null
+  /** Sent by ERP-BE 913e6af onward. */
+  parent_name?: string | null
   is_final: boolean
   status: number
   created_at?: string
@@ -172,9 +174,13 @@ export interface ApiItemMaster {
   item_code: string
   item_name: string
   category_id: number | null
+  /** ERP-BE 56d465d — the *_name fields are absent on a server not yet carrying it. */
+  category_name?: string | null
   brand: string | null
   uom_id: number | null
+  uom_name?: string | null
   alternate_uom_id: number | null
+  alternate_uom_name?: string | null
   hsn_code: string | null
   gst_percent: number | null
   description: string | null
@@ -195,6 +201,7 @@ export interface ApiItemMaster {
   drawing_revision: string | null
   drawing_file: string | null
   material_grade: number | null
+  material_grade_name?: string | null
   weight: number | null
   // Raw Material fields
   material_type: string | null
@@ -305,6 +312,8 @@ export interface ApiLocation {
   code: string
   name: string
   parent_location_id: number | null
+  /** Sent by ERP-BE 913e6af onward. */
+  parent_name?: string | null
   location_type: number
   is_active: boolean
   created_at: string | null
@@ -318,9 +327,32 @@ export interface ApiItemStockBalance {
   id: number
   item_id: number
   location_id: number
+  /** ERP-BE 56d465d — absent on a server not yet carrying it. */
+  location_name?: string | null
   batch_no: string
   heat_no: string
   serial_no: string
   qty: number | string
   avg_rate: number | string | null
+}
+
+/** A Fixture or Die/Block row (ERP-BE `/fixtures`, `/dies-blocks`). `type` is
+ *  Dies/Blocks only. `status` is 1 active, 0 inactive. */
+export interface ApiToolingRecord {
+  id: number
+  code: string
+  name: string
+  type?: string | null
+  description: string | null
+  status: number | null
+  created_at: string | null
+  updated_at: string | null
+}
+
+export interface ToolingPayload {
+  code?: string
+  name?: string
+  type?: string | null
+  description?: string | null
+  status?: number
 }

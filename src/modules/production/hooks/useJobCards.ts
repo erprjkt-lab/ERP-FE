@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createJobCard, getJobCard, listJobCards } from '@/api/jobCards'
 import type { ApiJobCard, CreateJobCardPayload, JobCardFilters } from '@/types/api/production'
 import type { JobCard, JobCardStatus, ManufacturingRoute } from '@/types/production'
@@ -61,12 +61,28 @@ function toJobCard(api: ApiJobCard): JobCard {
   }
 }
 
-export function useJobCards(filters: JobCardFilters = {}) {
+export function useJobCards(filters: JobCardFilters = {}, enabled = true) {
   const query = useQuery({
     queryKey: ['production', 'jobCards', filters],
     queryFn: async () => (await listJobCards(filters)).data.map(toJobCard),
+    enabled,
   })
   return { ...query, data: query.data ?? [], isLoading: query.isLoading }
+}
+
+/** One page of job cards, searched and filtered on ERP-BE — for list screens.
+ *  (useJobCards above loads a flat batch and is for lookups only.) */
+export function useJobCardPage(filters: JobCardFilters, page: number, perPage: number) {
+  const query = useQuery({
+    queryKey: ['production', 'jobCards', 'page', filters, page, perPage],
+    queryFn: () => listJobCards(filters, perPage, page),
+    placeholderData: keepPreviousData,
+  })
+  return {
+    data: (query.data?.data ?? []).map(toJobCard),
+    meta: query.data?.meta,
+    isLoading: query.isLoading,
+  }
 }
 
 export function useJobCard(id: string | undefined) {

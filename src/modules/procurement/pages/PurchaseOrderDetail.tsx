@@ -8,6 +8,7 @@ import { getErrorMessage } from '@/api/client'
 import { DataTable } from '@/components/ui/DataTable'
 import { SUMMARY_PROPS } from '@/components/erp/detailSummary'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { PrintButton } from '@/components/ui/PrintButton'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import type { PurchaseOrderItem } from '@/types/procurement'
 import { PurchaseOrderFormDrawer } from '../components/PurchaseOrderFormDrawer'
@@ -84,6 +85,10 @@ export const PurchaseOrderDetail: FC = () => {
             <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/purchase/orders')}>
               Back
             </Button>
+            <PrintButton
+              path={`/api/v1/purchase-orders/${order.id}/pdf`}
+              fileName={order.poNumber}
+            />
             {order.status === 'PENDING_APPROVAL' && (
               <>
                 {canModify && (

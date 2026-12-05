@@ -7,12 +7,16 @@ import { DataTable } from '@/components/ui/DataTable'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { IssueMaterialDrawer } from '../components/IssueMaterialDrawer'
-import { useJobCards } from '@/modules/production/hooks/useJobCards'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
+import { useServerPagination } from '@/hooks/useServerPagination'
+import { JOB_CARD_STATUS_CODE, useJobCardPage } from '@/modules/production/hooks/useJobCards'
 import type { JobCard } from '@/types/production'
 import { formatDateTime } from '@/utils/date'
 
 // Material can only be issued against jobs that haven't finished yet.
-const OPEN_STATUSES: JobCard['status'][] = ['draft', 'in_progress']
+const OPEN_STATUSES = (['draft', 'in_progress'] as const)
+  .map(status => JOB_CARD_STATUS_CODE[status])
+  .join(',')
 
 const getColumns = (
   onIssue: (record: JobCard) => void,
@@ -70,15 +74,15 @@ export const IssueMaterialList = ({ embedded = false }: IssueMaterialListProps) 
   const [search, setSearch] = useState('')
   const [activeJobCard, setActiveJobCard] = useState<JobCard>()
 
-  const { data: jobCards = [], isLoading } = useJobCards()
-
-  const openJobCards = jobCards.filter(jc => OPEN_STATUSES.includes(jc.status))
-
-  const filtered = openJobCards.filter(jc => {
-    if (!search) return true
-    const term = search.toLowerCase()
-    return jc.jobCardNumber.toLowerCase().includes(term) || jc.itemName.toLowerCase().includes(term)
-  })
+  // Open statuses, search (job card no. / item name), paging and newest-first
+  // order all run on ERP-BE, as one list.
+  const term = useDebouncedValue(search.trim(), 300)
+  const { page, pageSize, paginationProps } = useServerPagination(20, term)
+  const {
+    data: jobCards,
+    meta,
+    isLoading,
+  } = useJobCardPage({ status: OPEN_STATUSES, search: term || undefined }, page, pageSize)
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
@@ -96,7 +100,7 @@ export const IssueMaterialList = ({ embedded = false }: IssueMaterialListProps) 
       ) : (
         <PageHeader
           title="Issue Material"
-          subtitle={`${filtered.length} of ${openJobCards.length} open job cards`}
+          subtitle={`${meta?.total ?? 0} open job cards`}
           breadcrumbs={[{ label: 'Inventory' }, { label: 'Issue Material' }]}
         >
           <Row gutter={[12, 12]} align="middle">
@@ -120,9 +124,10 @@ export const IssueMaterialList = ({ embedded = false }: IssueMaterialListProps) 
       >
         <DataTable<JobCard>
           columns={getColumns(record => setActiveJobCard(record), canWriteIssues)}
-          dataSource={filtered}
+          dataSource={jobCards}
           rowKey="id"
           loading={isLoading}
+          pagination={paginationProps(meta?.total)}
           totalLabel="job cards"
           fillHeight
           locale={{ emptyText: 'No draft or in-progress job cards need material right now.' }}

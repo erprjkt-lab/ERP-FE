@@ -16,12 +16,15 @@ import dayjs from 'dayjs'
 import type { FC } from 'react'
 import { getErrorMessage } from '@/api/client'
 import { FormDrawer } from '@/components/ui/FormDrawer'
+import { ItemGridHeader } from '@/components/ui/ItemGridHeader'
 import { FormSection } from '@/components/ui/FormSection'
 import { useProcurementItems } from '@/modules/procurement/hooks/useProcurementItems'
 import type { ProcurementItemOption } from '@/modules/procurement/hooks/useProcurementItems'
 import { useCreateOpeningStock } from '../hooks/useOpeningStocks'
 import { useLocations } from '../hooks/useLocations'
 import { deferMount } from '@/components/ui/deferMount'
+import { usePagedLookup } from '@/hooks/usePagedLookup'
+import type { LookupSelectProps } from '@/hooks/usePagedLookup'
 
 interface ItemRowValues {
   itemId: string
@@ -49,8 +52,8 @@ const OpeningStockFormDrawerInner: FC<OpeningStockFormDrawerProps> = ({ open, on
   const { message } = App.useApp()
   const [form] = Form.useForm<OpeningStockFormValues>()
 
-  const { data: items } = useProcurementItems()
-  const { data: locations } = useLocations()
+  const { data: items, select: itemsSelect } = useProcurementItems(false)
+  const { data: locations, select: locationsSelect } = usePagedLookup(useLocations)
   const { mutateAsync: createEntry, isPending: creating } = useCreateOpeningStock()
 
   const locationOptions = locations.map(l => ({ label: l.name, value: l.id }))
@@ -142,13 +145,30 @@ const OpeningStockFormDrawerInner: FC<OpeningStockFormDrawerProps> = ({ open, on
                     paddingBottom: 4,
                   }}
                 >
-                  <div style={{ minWidth: 740 }}>
+                  <div style={{ minWidth: 1000 }}>
+                    <ItemGridHeader
+                      template={
+                        'minmax(230px, 2.2fr) minmax(140px, 1.4fr) 1fr 1fr 1fr 90px 90px 32px'
+                      }
+                      labels={[
+                        'Item',
+                        'Location',
+                        'Batch No',
+                        'Heat No',
+                        'Serial No',
+                        'Qty',
+                        'Rate',
+                        '',
+                      ]}
+                    />
                     {fields.map(field => (
                       <OpeningStockItemRow
                         key={field.key}
                         field={field}
                         items={items}
+                        itemsSelect={itemsSelect}
                         locationOptions={locationOptions}
+                        locationsSelect={locationsSelect}
                         onRemove={() => remove(field.name)}
                       />
                     ))}
@@ -175,18 +195,25 @@ const OpeningStockFormDrawerInner: FC<OpeningStockFormDrawerProps> = ({ open, on
 interface OpeningStockItemRowProps {
   field: FormListFieldData
   items: ProcurementItemOption[]
+  /** Search, "Load more" and pick memory for the item dropdown. */
+  itemsSelect?: LookupSelectProps
   locationOptions: { label: string; value: string }[]
+  /** Search, "Load more" and pick memory for the dropdown fed by locationOptions. */
+  locationsSelect?: LookupSelectProps
   onRemove: () => void
 }
 
 const OpeningStockItemRow: FC<OpeningStockItemRowProps> = ({
   field,
   items,
+  itemsSelect,
   locationOptions,
+  locationsSelect,
   onRemove,
 }) => {
   const selectedItemId = Form.useWatch(['items', field.name, 'itemId']) as string | undefined
   const selectedItem = items.find(i => i.id === selectedItemId)
+  const itemOptions = items.map(i => ({ label: `${i.code} — ${i.name}`, value: i.id }))
 
   const searchFilter = (input: string, option?: { label?: string }) =>
     String(option?.label ?? '')
@@ -195,9 +222,10 @@ const OpeningStockItemRow: FC<OpeningStockItemRowProps> = ({
 
   return (
     <div
+      className="erp-item-grid"
       style={{
         display: 'grid',
-        gridTemplateColumns: '2fr 1.4fr 1fr 1fr 100px 100px 32px',
+        gridTemplateColumns: 'minmax(230px, 2.2fr) minmax(140px, 1.4fr) 1fr 1fr 1fr 90px 90px 32px',
         gap: '0 8px',
         alignItems: 'start',
       }}
@@ -205,7 +233,8 @@ const OpeningStockItemRow: FC<OpeningStockItemRowProps> = ({
       <Form.Item name={[field.name, 'itemId']} rules={[{ required: true, message: 'Required' }]}>
         <Select
           placeholder="Select item"
-          options={items.map(i => ({ label: `${i.code} — ${i.name}`, value: i.id }))}
+          {...itemsSelect}
+          options={itemOptions}
           showSearch
           filterOption={searchFilter}
         />
@@ -216,6 +245,7 @@ const OpeningStockItemRow: FC<OpeningStockItemRowProps> = ({
       >
         <Select
           placeholder="Location"
+          {...locationsSelect}
           options={locationOptions}
           showSearch
           filterOption={searchFilter}
@@ -241,9 +271,19 @@ const OpeningStockItemRow: FC<OpeningStockItemRowProps> = ({
       >
         <Input placeholder={selectedItem?.heatTracking ? 'Heat No (required)' : 'Heat No'} />
       </Form.Item>
+      <Form.Item
+        name={[field.name, 'serialNo']}
+        rules={
+          selectedItem?.serialTracking
+            ? [{ required: true, message: 'Serial no. required for this item' }]
+            : []
+        }
+      >
+        <Input placeholder={selectedItem?.serialTracking ? 'Serial No (required)' : 'Serial No'} />
+      </Form.Item>
       <Form.Item name={[field.name, 'qty']} rules={[{ required: true, message: 'Required' }]}>
         <InputNumber
-          placeholder={selectedItem ? `Qty (${selectedItem.uomName})` : 'Qty'}
+          placeholder={selectedItem?.uomName ? `Qty (${selectedItem.uomName})` : 'Qty'}
           min={0.001}
           style={{ width: '100%' }}
         />

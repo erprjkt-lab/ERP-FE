@@ -1,10 +1,10 @@
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons'
 import { App, Button, DatePicker, Form, Input, InputNumber, Select, Typography } from 'antd'
-import { loadMoreRender } from '@/components/ui/loadMoreRender'
 import dayjs from 'dayjs'
 import type { FC } from 'react'
 import { useEffect } from 'react'
 import { FormDrawer } from '@/components/ui/FormDrawer'
+import { ItemGridHeader } from '@/components/ui/ItemGridHeader'
 import { FormSection } from '@/components/ui/FormSection'
 import { useSuppliers } from '@/modules/masters/hooks/useSuppliers'
 import { PO_STATUS_BADGE, PO_STATUS_LABELS } from '../constants'
@@ -17,6 +17,7 @@ import {
 import type { PurchaseOrderItemInput } from '../hooks/usePurchaseOrders'
 import { getErrorMessage } from '@/api/client'
 import { deferMount } from '@/components/ui/deferMount'
+import { savedItemLabels, savedLabels, usePagedLookup } from '@/hooks/usePagedLookup'
 
 interface ItemRowValues {
   itemId: string
@@ -45,8 +46,15 @@ const PurchaseOrderFormDrawerInner: FC<PurchaseOrderFormDrawerProps> = ({
   const isEdit = !!orderId
 
   const { data: order, isLoading: loadingRecord } = usePurchaseOrder(orderId)
-  const { data: suppliers = [] } = useSuppliers()
-  const { data: items, loadMore: loadMoreItems, hasMore: hasMoreItems } = useProcurementItems()
+  const { data: suppliers, select: suppliersSelect } = usePagedLookup(useSuppliers, {
+    saved: savedLabels([[order?.supplierId, order?.supplierName]]),
+  })
+  const { data: items, select: itemsSelect } = useProcurementItems(
+    false,
+    true,
+    undefined,
+    savedItemLabels(order?.items),
+  )
   const { mutateAsync: createDirect, isPending: creating } = useCreatePurchaseOrderDirect()
   const { mutateAsync: updateOrder, isPending: updating } = useUpdatePurchaseOrder()
 
@@ -89,6 +97,12 @@ const PurchaseOrderFormDrawerInner: FC<PurchaseOrderFormDrawerProps> = ({
     onClose()
   }
 
+  // A line kept from the saved record keeps the uom it was saved with: its
+  // item can sit past what the item picker has loaded, leaving no uom to
+  // read from the list — and ERP-BE requires one on every line.
+  const savedUomId = (itemId: string) =>
+    [...(order?.items ?? [])].find(saved => String(saved.itemId) === String(itemId))?.uomId
+
   const handleSubmit = async () => {
     if (isLocked) return
     let values: {
@@ -114,7 +128,7 @@ const PurchaseOrderFormDrawerInner: FC<PurchaseOrderFormDrawerProps> = ({
         itemId: row.itemId,
         itemName: item?.name,
         orderedQty: row.orderedQty,
-        uomId: item?.uomId ?? null,
+        uomId: item?.uomId ?? savedUomId(row.itemId) ?? null,
         uomName: item?.uomName,
         rate: row.rate,
         discountPercent: row.discountPercent,
@@ -138,7 +152,7 @@ const PurchaseOrderFormDrawerInner: FC<PurchaseOrderFormDrawerProps> = ({
 
     try {
       if (isEdit && order) {
-        await updateOrder({ id: order.id, payload })
+        await updateOrder({ id: order.id, payload, updatedAt: order.updatedAt })
       } else {
         await createDirect(payload)
       }
@@ -194,6 +208,7 @@ const PurchaseOrderFormDrawerInner: FC<PurchaseOrderFormDrawerProps> = ({
               >
                 <Select
                   placeholder="Select supplier"
+                  {...suppliersSelect}
                   options={supplierOptions}
                   showSearch
                   filterOption={(input, option) =>
@@ -247,13 +262,30 @@ const PurchaseOrderFormDrawerInner: FC<PurchaseOrderFormDrawerProps> = ({
                       paddingBottom: 4,
                     }}
                   >
-                    <div style={{ minWidth: 780 }}>
+                    <div style={{ minWidth: 860 }}>
+                      <ItemGridHeader
+                        template={
+                          'minmax(200px, 2.2fr) 80px 80px 70px 70px 120px minmax(110px, 1fr) 32px'
+                        }
+                        labels={[
+                          'Item',
+                          'Qty',
+                          'Rate',
+                          'Disc %',
+                          'Tax %',
+                          'Delivery Date',
+                          'Remarks',
+                          '',
+                        ]}
+                      />
                       {fields.map(field => (
                         <div
                           key={field.key}
+                          className="erp-item-grid"
                           style={{
                             display: 'grid',
-                            gridTemplateColumns: '2fr 90px 90px 90px 90px 130px 1fr 32px',
+                            gridTemplateColumns:
+                              'minmax(200px, 2.2fr) 80px 80px 70px 70px 120px minmax(110px, 1fr) 32px',
                             gap: '0 8px',
                             alignItems: 'start',
                           }}
@@ -265,7 +297,7 @@ const PurchaseOrderFormDrawerInner: FC<PurchaseOrderFormDrawerProps> = ({
                             <Select
                               placeholder="Select item"
                               options={itemOptions}
-                              popupRender={loadMoreRender(hasMoreItems, loadMoreItems)}
+                              {...itemsSelect}
                               showSearch
                               filterOption={(input, option) =>
                                 String(option?.label ?? '')

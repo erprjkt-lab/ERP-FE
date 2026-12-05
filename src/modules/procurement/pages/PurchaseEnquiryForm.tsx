@@ -34,12 +34,12 @@ import type {
   PurchaseEnquirySupplierInput,
 } from '../hooks/usePurchaseEnquiries'
 import {
-  usePurchaseRequisitions,
+  useApprovedRequisitionLookup,
   usePurchaseRequisitionsByIds,
 } from '../hooks/usePurchaseRequisitions'
 import { getErrorMessage } from '@/api/client'
-import { loadMoreRender } from '@/components/ui/loadMoreRender'
 import { formatDateTime } from '@/utils/date'
+import { usePagedLookup } from '@/hooks/usePagedLookup'
 
 type Mode = 'manual' | 'fromRequisitions'
 
@@ -61,9 +61,16 @@ export const PurchaseEnquiryForm: FC = () => {
   const [form] = Form.useForm()
   const [mode, setMode] = useState<Mode>(fromPr ? 'fromRequisitions' : 'manual')
 
-  const { data: suppliers = [] } = useSuppliers()
-  const { data: items, loadMore: loadMoreItems, hasMore: hasMoreItems } = useProcurementItems()
-  const { data: requisitions } = usePurchaseRequisitions()
+  const { data: suppliers, select: suppliersSelect } = usePagedLookup(useSuppliers)
+  // Only the manual item grid needs the item picker; an enquiry built from
+  // requisitions takes its items and units from the requisitions.
+  const { data: items, select: itemsSelect } = useProcurementItems(false, mode === 'manual')
+  // Approved requisitions only, searched (by number) and paged on ERP-BE.
+  const {
+    data: requisitions,
+    select: requisitionsSelect,
+    isLoading: requisitionsLoading,
+  } = usePagedLookup(useApprovedRequisitionLookup, { enabled: mode === 'fromRequisitions' })
   const selectedReqIds = Form.useWatch('requisitionIds', form) as string[] | undefined
   const { mutateAsync: createManual, isPending: creatingManual } = useCreatePurchaseEnquiryManual()
   const { mutateAsync: createFromRequisitions, isPending: creatingFromPr } =
@@ -75,7 +82,16 @@ export const PurchaseEnquiryForm: FC = () => {
   const requisitionOptions = requisitions
     .filter(pr => pr.status === 'APPROVED')
     .map(pr => ({ label: pr.requisitionNumber, value: pr.id }))
-  const selectedPrs = usePurchaseRequisitionsByIds(selectedReqIds ?? [])
+  // The requisition list already carries each PR's items, so a selected PR is
+  // read from it rather than re-fetched. The list is only the newest 100,
+  // though, so a PR seeded from an older requisition's page is fetched on its
+  // own — only once the list has loaded, so the normal case costs nothing.
+  const listedPrs = requisitions.filter(pr => (selectedReqIds ?? []).includes(pr.id))
+  const unlistedIds = requisitionsLoading
+    ? []
+    : (selectedReqIds ?? []).filter(id => !requisitions.some(pr => pr.id === id))
+  const fetchedPrs = usePurchaseRequisitionsByIds(unlistedIds)
+  const selectedPrs = [...listedPrs, ...fetchedPrs]
   const previewItems = selectedPrs.flatMap(pr =>
     pr.items
       .filter(item => item.pendingQty > 0)
@@ -219,6 +235,7 @@ export const PurchaseEnquiryForm: FC = () => {
               <Select
                 mode="multiple"
                 placeholder="Select suppliers"
+                {...suppliersSelect}
                 options={supplierOptions}
                 showSearch
                 filterOption={(input, option) =>
@@ -239,7 +256,10 @@ export const PurchaseEnquiryForm: FC = () => {
                   <Select
                     mode="multiple"
                     placeholder="Select approved requisitions with pending items"
+                    {...requisitionsSelect}
                     options={requisitionOptions}
+                    showSearch
+                    optionFilterProp="label"
                   />
                 </Form.Item>
 
@@ -310,7 +330,7 @@ export const PurchaseEnquiryForm: FC = () => {
                               <Select
                                 placeholder="Select item"
                                 options={itemOptions}
-                                popupRender={loadMoreRender(hasMoreItems, loadMoreItems)}
+                                {...itemsSelect}
                                 showSearch
                                 filterOption={(input, option) =>
                                   String(option?.label ?? '')

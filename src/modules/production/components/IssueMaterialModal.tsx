@@ -7,7 +7,6 @@ import { getErrorMessage } from '@/api/client'
 import { FormField } from '@/components/ui/FormField'
 import { Modal } from '@/components/ui/Modal'
 import { DataTable } from '@/components/ui/DataTable'
-import { useLocations } from '@/modules/inventory/hooks/useLocations'
 import { useStockBalance, type StockBalanceRow } from '@/modules/inventory/hooks/useStockBalance'
 import { useItemBom } from '../hooks/useItemBom'
 import { useBomRequirements, useIssueMaterial } from '../hooks/useJobCardMaterials'
@@ -44,7 +43,6 @@ export const IssueMaterialModal: FC<IssueMaterialModalProps> = ({
 
   const { data: bomLines = [] } = useItemBom(itemId)
   const { data: requirements = [] } = useBomRequirements(jobCardId)
-  const { data: locations = [] } = useLocations()
   const { mutateAsync: issueMaterial } = useIssueMaterial(jobCardId)
 
   const componentItemId = Form.useWatch('componentItemId', form) as string | undefined
@@ -60,8 +58,6 @@ export const IssueMaterialModal: FC<IssueMaterialModalProps> = ({
     : (selectedBomLine?.quantityPerUnit ?? 0) * orderedQty
   const issuedQty = selectedRequirement?.issuedQty ?? 0
   const remainingQty = Math.max(requiredQty - issuedQty, 0)
-
-  const locationNameById = useMemo(() => new Map(locations.map(l => [l.id, l.name])), [locations])
 
   // Every distinct location/batch/heat/serial lot this component actually sits
   // in — the user picks how much to take from each lot directly, rather than
@@ -87,9 +83,8 @@ export const IssueMaterialModal: FC<IssueMaterialModalProps> = ({
   const columns: TableColumnsType<StockBalanceRow> = [
     {
       title: 'Location',
-      dataIndex: 'locationId',
+      dataIndex: 'locationName',
       key: 'locationId',
-      render: id => locationNameById.get(id) ?? id,
     },
     { title: 'Batch No', dataIndex: 'batchNo', key: 'batchNo', render: v => v || '—' },
     { title: 'Heat No', dataIndex: 'heatNo', key: 'heatNo', render: v => v || '—' },
@@ -139,6 +134,7 @@ export const IssueMaterialModal: FC<IssueMaterialModalProps> = ({
           store_location_id: Number(row.locationId),
           batch_no: row.batchNo || undefined,
           heat_no: row.heatNo || undefined,
+          serial_no: row.serialNo || undefined,
           issued_qty: qty,
         })),
       })

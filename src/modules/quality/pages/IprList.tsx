@@ -4,9 +4,11 @@ import type { TableColumnsType } from 'antd'
 import type { FC } from 'react'
 import { useState } from 'react'
 import { DataTable } from '@/components/ui/DataTable'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
+import { useServerPagination } from '@/hooks/useServerPagination'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { StatusBadge } from '@/components/ui/StatusBadge'
-import { useJobCards } from '@/modules/production/hooks/useJobCards'
+import { useJobCardPage } from '@/modules/production/hooks/useJobCards'
 import type { JobCard } from '@/types/production'
 import { JobCardInspectionDrawer } from '../components/JobCardInspectionDrawer'
 
@@ -36,19 +38,21 @@ const getColumns = (onOpen: (record: JobCard) => void): TableColumnsType<JobCard
 export const IprList: FC = () => {
   const [search, setSearch] = useState('')
   const [activeJobCard, setActiveJobCard] = useState<JobCard>()
-  const { data: jobCards = [], isLoading } = useJobCards()
-
-  const filtered = jobCards.filter(jc => {
-    if (!search) return true
-    const term = search.toLowerCase()
-    return jc.jobCardNumber.toLowerCase().includes(term) || jc.itemName.toLowerCase().includes(term)
-  })
+  // Search (job card no. / item name) and paging run on ERP-BE, so every job
+  // card is reachable — not just the first batch.
+  const term = useDebouncedValue(search.trim(), 300)
+  const { page, pageSize, paginationProps } = useServerPagination(20, term)
+  const {
+    data: jobCards,
+    meta,
+    isLoading,
+  } = useJobCardPage({ search: term || undefined }, page, pageSize)
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <PageHeader
         title="In-Process Inspection Reports (IPR)"
-        subtitle={`${filtered.length} of ${jobCards.length} job cards`}
+        subtitle={`${meta?.total ?? jobCards.length} job cards`}
         breadcrumbs={[{ label: 'Quality' }, { label: 'IPR' }]}
       >
         <Row gutter={[12, 12]} align="middle">
@@ -71,10 +75,11 @@ export const IprList: FC = () => {
       >
         <DataTable<JobCard>
           columns={getColumns(record => setActiveJobCard(record))}
-          dataSource={filtered}
+          dataSource={jobCards}
           rowKey="id"
           loading={isLoading}
           totalLabel="job cards"
+          pagination={paginationProps(meta?.total)}
           fillHeight
         />
       </Card>

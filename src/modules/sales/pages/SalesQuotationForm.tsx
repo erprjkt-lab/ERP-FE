@@ -30,7 +30,7 @@ import {
 } from '../hooks/useSalesQuotations'
 import type { SalesQuotationItemInput } from '../hooks/useSalesQuotations'
 import { getErrorMessage } from '@/api/client'
-import { loadMoreRender } from '@/components/ui/loadMoreRender'
+import { savedItemLabels, savedLabels, usePagedLookup } from '@/hooks/usePagedLookup'
 
 interface ItemRowValues {
   salesEnquiryItemId?: string | null
@@ -80,10 +80,18 @@ export const SalesQuotationForm: FC = () => {
   const { message } = App.useApp()
   const [form] = Form.useForm<QuotationFormValues>()
 
-  const { data: customers } = useSalesCustomers()
-  const { data: items, loadMore: loadMoreItems, hasMore: hasMoreItems } = useProcurementItems()
   const { data: sourceEnquiry } = useSalesEnquiry(enquiryId ?? undefined)
   const { data: existing, isLoading } = useSalesQuotation(id)
+  const { data: customers, select: customersSelect } = usePagedLookup(useSalesCustomers, {
+    saved: savedLabels([
+      [existing?.partyId, existing?.partyName],
+      [sourceEnquiry?.partyId, sourceEnquiry?.partyName],
+    ]),
+  })
+  const { data: items, select: itemsSelect } = useProcurementItems(false, true, undefined, {
+    ...savedItemLabels(sourceEnquiry?.items),
+    ...savedItemLabels(existing?.items),
+  })
   const { mutateAsync: create, isPending: creating } = useCreateSalesQuotation()
   const { mutateAsync: update, isPending: updating } = useUpdateSalesQuotation()
 
@@ -141,6 +149,14 @@ export const SalesQuotationForm: FC = () => {
     })
   }, [existing, form])
 
+  // A line kept from the saved record keeps the uom it was saved with: its
+  // item can sit past what the item picker has loaded, leaving no uom to
+  // read from the list — and ERP-BE requires one on every line.
+  const savedUomId = (itemId: string) =>
+    [...(sourceEnquiry?.items ?? []), ...(existing?.items ?? [])].find(
+      saved => String(saved.itemId) === String(itemId),
+    )?.uomId
+
   const handleFinish = async (values: QuotationFormValues) => {
     const itemRows: SalesQuotationItemInput[] = values.items.map(row => {
       const item = items.find(i => i.id === row.itemId)
@@ -149,7 +165,7 @@ export const SalesQuotationForm: FC = () => {
       return {
         salesEnquiryItemId: row.salesEnquiryItemId ?? null,
         itemId: row.itemId,
-        uomId: item?.uomId ?? null,
+        uomId: item?.uomId ?? savedUomId(row.itemId) ?? null,
         qty: row.qty,
         rate: row.rate,
         toolCost: prev?.toolCost ?? null,
@@ -251,6 +267,7 @@ export const SalesQuotationForm: FC = () => {
                 >
                   <Select
                     placeholder="Select customer"
+                    {...customersSelect}
                     options={customerOptions}
                     disabled={isEdit || (!!sourceEnquiry && !isEdit)}
                     showSearch
@@ -315,7 +332,7 @@ export const SalesQuotationForm: FC = () => {
                             <Select
                               placeholder="Select item"
                               options={itemOptions}
-                              popupRender={loadMoreRender(hasMoreItems, loadMoreItems)}
+                              {...itemsSelect}
                               showSearch
                               filterOption={(input, option) =>
                                 String(option?.label ?? '')

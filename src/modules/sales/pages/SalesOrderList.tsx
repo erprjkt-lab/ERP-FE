@@ -12,13 +12,17 @@ import type { TableColumnsType } from 'antd'
 import type { FC } from 'react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { usePagePermission } from '@/hooks/usePagePermission'
 import { useModulePermission } from '@/store/permissionStore'
 import { getErrorMessage } from '@/api/client'
+import { DateRangeFilter } from '@/components/ui/DateRangeFilter'
+import type { DateRangeParams } from '@/api/dateRange'
 import { DataTable } from '@/components/ui/DataTable'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import type { TableActionItem } from '@/components/ui'
+import { usePdfDownload, type PdfDownload } from '@/hooks/usePdfDownload'
 import type { SalesOrderItemRow, SalesOrderStatus } from '@/types/sales'
 import { DeliveryChallanFormDrawer } from '../components/DeliveryChallanFormDrawer'
 import { SalesOrderFormDrawer } from '../components/SalesOrderFormDrawer'
@@ -43,6 +47,7 @@ interface RowActions {
   onCancel: (record: SalesOrderItemRow) => void
   onCreateChallan: (record: SalesOrderItemRow) => void
   onDelete: (record: SalesOrderItemRow) => void
+  pdf: PdfDownload
   can: { modify: boolean; delete: boolean; approve: boolean; createChallan: boolean }
 }
 
@@ -101,6 +106,11 @@ const getOrderActions = (record: SalesOrderItemRow, a: RowActions): TableActionI
       variant: 'default',
       onClick: () => a.onView(record),
     },
+    a.pdf.item({
+      path: `/api/v1/sales-orders/${record.salesOrderId}/pdf`,
+      fileName: record.orderNumber,
+      key: record.salesOrderId,
+    }),
   ]
 
   if (isDraft) {
@@ -174,12 +184,22 @@ export const SalesOrderList: FC = () => {
   const [drawerState, setDrawerState] = useState<{ mode: 'add' } | { mode: 'edit'; id: string }>()
   const [challanOrderId, setChallanOrderId] = useState<string>()
 
+  // Date window, filtered on ERP-BE across every page.
+  const [dates, setDates] = useState<DateRangeParams>({})
+  // Document no. / customer search, matched on ERP-BE; a new term starts at page 1.
+  const [searchInput, setSearchInput] = useState('')
+  const search = useDebouncedValue(searchInput.trim(), 300)
+  const [lastSearch, setLastSearch] = useState(search)
+  if (lastSearch !== search) {
+    setLastSearch(search)
+    setPage(1)
+  }
   const {
     data: orderItems,
     meta,
     isLoading,
     isFetching,
-  } = useSalesOrderItems({ page, perPage: pageSize, status })
+  } = useSalesOrderItems({ page, perPage: pageSize, status, search: search || undefined, ...dates })
   const { mutateAsync: runAction } = useSalesOrderAction()
   const { mutateAsync: removeOrder } = useDeleteSalesOrder()
 
@@ -258,7 +278,10 @@ export const SalesOrderList: FC = () => {
 
   const columns = getColumns()
 
+  const pdf = usePdfDownload()
+
   const rowActions: RowActions = {
+    pdf,
     can: {
       modify: canModify,
       delete: canDelete,
@@ -292,6 +315,15 @@ export const SalesOrderList: FC = () => {
         }
       >
         <Row gutter={[12, 12]} align="middle">
+          <Col xs={24} sm={12} md={7}>
+            <DateRangeFilter
+              value={dates}
+              onChange={value => {
+                setDates(value)
+                setPage(1)
+              }}
+            />
+          </Col>
           <Col xs={24} sm={12} md={6}>
             <Select
               placeholder="Filter by status"
@@ -300,6 +332,14 @@ export const SalesOrderList: FC = () => {
               allowClear
               style={{ width: '100%' }}
               options={STATUS_OPTIONS}
+            />
+          </Col>
+          <Col xs={24} sm={12} md={7}>
+            <Input.Search
+              placeholder="Search by order no. or customer..."
+              value={searchInput}
+              onChange={e => setSearchInput(e.target.value)}
+              allowClear
             />
           </Col>
           {status && (

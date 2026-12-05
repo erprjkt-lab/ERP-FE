@@ -14,18 +14,26 @@ import {
   Dropdown,
   Layout,
   Menu,
+  Spin,
   Typography,
   theme as antTheme,
 } from 'antd'
 import type { FC } from 'react'
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { PageAccessGate } from '@/components/PageAccessGate'
 import { useLogout } from '@/hooks/useAuth'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { useSidebarMenu } from '@/hooks/useMenus'
 import { DASHBOARD_ITEM } from '@/layouts/navConfig'
-import { buildSidebarItems, findActiveKeys, getKeyPath } from '@/layouts/sidebarNav'
+import {
+  buildSidebarItems,
+  findActiveKeys,
+  getKeyPath,
+  withStaticAdminItems,
+} from '@/layouts/sidebarNav'
 import { useAppStore } from '@/store'
+import { usePermissionStore } from '@/store/permissionStore'
 import { useAuthStore } from '@/store/authStore'
 import { SIDEBAR_BG, SIDEBAR_BORDER } from '@/theme/sidebar'
 import { FONT_DISPLAY } from '@/theme/typography'
@@ -59,7 +67,11 @@ export const AppLayout: FC = () => {
   // names and nesting — with each module pointed at this app's page for it. Until it
   // loads (or if it fails) only the dashboard shows.
   const { data: sidebarTree } = useSidebarMenu()
-  const sidebarItems = buildSidebarItems(sidebarTree ?? [])
+  const canReadCompanyInfo = usePermissionStore(state => state.canRead('company-info'))
+  const sidebarItems = withStaticAdminItems(
+    buildSidebarItems(sidebarTree ?? []),
+    canReadCompanyInfo,
+  )
   // The BE tree carries its own Dashboard module (mapped to '/'), so the hardcoded
   // entry is only a fallback for before the menu loads — otherwise it duplicates.
   const navItems = sidebarItems.some(item => item.key === '/')
@@ -410,7 +422,18 @@ export const AppLayout: FC = () => {
               flexDirection: 'column',
             }}
           >
-            <Outlet />
+            <PageAccessGate>
+              {/* Module pages are lazy-loaded; keep the shell on screen meanwhile. */}
+              <Suspense
+                fallback={
+                  <div style={{ padding: 48, textAlign: 'center' }}>
+                    <Spin />
+                  </div>
+                }
+              >
+                <Outlet />
+              </Suspense>
+            </PageAccessGate>
           </div>
         </Content>
       </Layout>

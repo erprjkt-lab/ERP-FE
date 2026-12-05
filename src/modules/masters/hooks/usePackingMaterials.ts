@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { packingMaterialsApi } from '@/api/items'
 import type { ApiItemCategory, ApiItemMaster, ApiUom } from '@/types/api/masters'
 import type { PackingMaterial } from '@/types/masters'
@@ -22,9 +22,9 @@ function toPackingMaterial(
     code: api.item_code,
     name: api.item_name,
     categoryId,
-    category: categoryId ? (categoriesById.get(categoryId)?.name ?? '') : '',
+    category: api.category_name ?? (categoryId ? (categoriesById.get(categoryId)?.name ?? '') : ''),
     uomId,
-    uom: uomId ? (uomsById.get(uomId)?.name ?? '') : '',
+    uom: api.uom_name ?? (uomId ? (uomsById.get(uomId)?.name ?? '') : ''),
     price: api.price ?? undefined,
     createdAt: api.created_at ?? '',
     updatedAt: api.updated_at ?? '',
@@ -40,19 +40,23 @@ function toPayload(input: Partial<PackingMaterialInput>) {
   }
 }
 
-export function usePackingMaterials() {
-  const { data: categories = [] } = useItemCategories()
-  const { data: uoms = [] } = useUoms()
+export function usePackingMaterials(page = 1, perPage = 20, search?: string) {
+  const query = useQuery({
+    queryKey: ['packingMaterials', page, perPage, search ?? ''],
+    queryFn: () => packingMaterialsApi.list(page, perPage, search),
+    placeholderData: keepPreviousData,
+  })
+  // ERP-BE sends category/uom names with each item; the two masters are fetched
+  // only to fill them in from a server too old to send them.
+  const needsNames = !!query.data?.data.some(api => api.uom_name === undefined)
+  const { data: categories = [] } = useItemCategories(1, 200, { enabled: needsNames })
+  const { data: uoms = [] } = useUoms(1, 200, { enabled: needsNames })
   const categoriesById = new Map(categories.map(c => [String(c.id), c]))
   const uomsById = new Map(uoms.map(u => [String(u.id), u]))
-  const query = useQuery({
-    queryKey: ['packingMaterials'],
-    queryFn: async () => (await packingMaterialsApi.list()).data,
-  })
 
-  const data = query.data?.map(api => toPackingMaterial(api, categoriesById, uomsById))
+  const data = query.data?.data.map(api => toPackingMaterial(api, categoriesById, uomsById))
 
-  return { ...query, data, isLoading: query.isLoading }
+  return { ...query, data, meta: query.data?.meta, isLoading: query.isLoading }
 }
 
 export function useCreatePackingMaterial() {

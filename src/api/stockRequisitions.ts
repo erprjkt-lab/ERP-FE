@@ -10,6 +10,10 @@ import type {
  *  ERP-BE has no `search` on this endpoint, so the list page still matches the
  *  requisition number client-side. */
 export interface StockRequisitionListParams {
+  /** Document number or item name, matched on ERP-BE. */
+  search?: string
+  page?: number
+  perPage?: number
   status?: string | null
   departmentId?: string | null
   fromDate?: string | null
@@ -21,11 +25,13 @@ export function listStockRequisitions(
 ): Promise<PaginatedEnvelope<ApiStockRequisition>> {
   return apiRequest('/api/v1/stock-requisitions', {
     query: {
-      per_page: 100,
+      page: params.page ?? 1,
+      per_page: params.perPage ?? 100,
       ...(params.status ? { status: params.status } : {}),
       ...(params.departmentId ? { department_id: params.departmentId } : {}),
       ...(params.fromDate ? { from_date: params.fromDate } : {}),
       ...(params.toDate ? { to_date: params.toDate } : {}),
+      ...(params.search ? { search: params.search } : {}),
     },
   })
 }
@@ -42,7 +48,7 @@ export function createStockRequisition(
 
 export function updateStockRequisition(
   id: number,
-  payload: UpdateStockRequisitionPayload,
+  payload: UpdateStockRequisitionPayload & { updated_at?: string },
 ): Promise<ApiEnvelope<ApiStockRequisition>> {
   return apiRequest(`/api/v1/stock-requisitions/${id}`, { method: 'PUT', body: payload })
 }

@@ -6,12 +6,13 @@ import { useState } from 'react'
 import { getErrorMessage } from '@/api/client'
 import { FormDrawer } from '@/components/ui/FormDrawer'
 import { FormSection } from '@/components/ui/FormSection'
-import { loadMoreRender } from '@/components/ui/loadMoreRender'
 import { useProcurementItems } from '@/modules/procurement/hooks/useProcurementItems'
 import { useCreateStockTransfer } from '../hooks/useStockTransfers'
 import { useLocations } from '../hooks/useLocations'
+import { useStockBalances } from '../hooks/useStockBalance'
 import { ItemLotAllocator, parseLotKey } from './ItemLotAllocator'
 import { deferMount } from '@/components/ui/deferMount'
+import { usePagedLookup } from '@/hooks/usePagedLookup'
 
 interface TransferFormValues {
   transferDate: dayjs.Dayjs
@@ -35,8 +36,8 @@ const StockTransferFormDrawerInner: FC<StockTransferFormDrawerProps> = ({ open, 
   const [qtyByItem, setQtyByItem] = useState<Record<string, Record<string, number>>>({})
   const [pendingItemId, setPendingItemId] = useState<string>()
 
-  const { data: items, loadMore: loadMoreItems, hasMore: hasMoreItems } = useProcurementItems()
-  const { data: locations } = useLocations()
+  const { data: items, select: itemsSelect } = useProcurementItems(false)
+  const { data: locations, select: locationsSelect } = usePagedLookup(useLocations)
   const { mutateAsync: createTransfer, isPending: creating } = useCreateStockTransfer()
 
   const fromLocationId = Form.useWatch('fromLocationId', form) as string | undefined
@@ -106,6 +107,9 @@ const StockTransferFormDrawerInner: FC<StockTransferFormDrawerProps> = ({ open, 
     }
   }
 
+  // Every line's lots in one request rather than one per line.
+  const lots = useStockBalances(movedItems)
+
   return (
     <FormDrawer
       title="New Stock Transfer"
@@ -140,6 +144,7 @@ const StockTransferFormDrawerInner: FC<StockTransferFormDrawerProps> = ({ open, 
               >
                 <Select
                   placeholder="Move stock out of"
+                  {...locationsSelect}
                   options={locationOptions.filter(o => o.value !== toLocationId)}
                   showSearch
                   // Allocated quantities are keyed by the source lot they came
@@ -162,6 +167,7 @@ const StockTransferFormDrawerInner: FC<StockTransferFormDrawerProps> = ({ open, 
               >
                 <Select
                   placeholder="Move stock into"
+                  {...locationsSelect}
                   options={locationOptions.filter(o => o.value !== fromLocationId)}
                   showSearch
                   filterOption={(input, option) =>
@@ -200,7 +206,7 @@ const StockTransferFormDrawerInner: FC<StockTransferFormDrawerProps> = ({ open, 
                 value={pendingItemId}
                 onChange={setPendingItemId}
                 options={itemOptions}
-                popupRender={loadMoreRender(hasMoreItems, loadMoreItems)}
+                {...itemsSelect}
                 showSearch
                 allowClear
                 filterOption={(input, option) =>
@@ -244,6 +250,8 @@ const StockTransferFormDrawerInner: FC<StockTransferFormDrawerProps> = ({ open, 
                 <ItemLotAllocator
                   key={itemId}
                   itemId={itemId}
+                  rows={lots.rowsFor(itemId)}
+                  loadingRows={lots.isLoadingFor(itemId)}
                   title={item ? `${item.code} — ${item.name}` : itemId}
                   locationId={fromLocationId}
                   stockLabel="Available Qty"

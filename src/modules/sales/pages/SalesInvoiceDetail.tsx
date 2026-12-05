@@ -1,20 +1,14 @@
-import {
-  ArrowLeftOutlined,
-  CheckCircleOutlined,
-  DownloadOutlined,
-  StopOutlined,
-} from '@ant-design/icons'
+import { ArrowLeftOutlined, CheckCircleOutlined, StopOutlined } from '@ant-design/icons'
 import { App, Button, Card, Col, Descriptions, Row, Skeleton, Space, Typography } from 'antd'
 import type { TableColumnsType } from 'antd'
 import type { FC } from 'react'
-import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { usePagePermission } from '@/hooks/usePagePermission'
 import { getErrorMessage } from '@/api/client'
-import { downloadSalesInvoicePdf } from '@/api/salesInvoices'
 import { SUMMARY_PROPS } from '@/components/erp/detailSummary'
 import { DataTable } from '@/components/ui/DataTable'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { PrintButton } from '@/components/ui/PrintButton'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import type { SalesInvoiceItem, SalesInvoiceItemStock } from '@/types/sales'
 import { INVOICE_STATUS_BADGE, INVOICE_STATUS_LABELS } from '../constants'
@@ -86,7 +80,6 @@ export const SalesInvoiceDetail: FC = () => {
   const { data: invoice, isLoading } = useSalesInvoice(id)
   const { mutateAsync: runPost, isPending: posting } = usePostSalesInvoice()
   const { mutateAsync: runCancel, isPending: cancelling } = useCancelSalesInvoice()
-  const [downloading, setDownloading] = useState(false)
 
   if (!invoice) {
     return (
@@ -130,17 +123,6 @@ export const SalesInvoiceDetail: FC = () => {
       onOk: () => run(() => runCancel(invoice.id), 'Invoice cancelled'),
     })
 
-  const handleDownload = async () => {
-    setDownloading(true)
-    try {
-      await downloadSalesInvoicePdf(Number(invoice.id), invoice.invoiceNumber)
-    } catch (error) {
-      message.error(getErrorMessage(error))
-    } finally {
-      setDownloading(false)
-    }
-  }
-
   return (
     <div>
       <PageHeader
@@ -156,9 +138,10 @@ export const SalesInvoiceDetail: FC = () => {
             <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/sales/invoices')}>
               Back
             </Button>
-            <Button icon={<DownloadOutlined />} loading={downloading} onClick={handleDownload}>
-              Download PDF
-            </Button>
+            <PrintButton
+              path={`/api/v1/sales-invoices/${invoice.id}/pdf`}
+              fileName={invoice.invoiceNumber}
+            />
             {/* Posting an invoice is ERP-BE's `post` action, which its own
                 action_overrides map onto `approve`. */}
             {canApprove && (

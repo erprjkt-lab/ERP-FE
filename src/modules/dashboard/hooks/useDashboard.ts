@@ -63,6 +63,9 @@ export function useDashboard() {
   const query = useQuery({
     queryKey: ['dashboard'],
     queryFn: async () => (await getDashboard()).data.widgets,
+    // Shared screen: pick up other users' changes every minute while the tab is
+    // visible (react-query pauses the interval for hidden tabs).
+    refetchInterval: 60_000,
   })
 
   const widgets: DashboardWidgets = {

@@ -9,13 +9,19 @@ import { useCallback, useState } from 'react'
  *  wider page keeps them in one list without any client-side merging. Swap this
  *  for a server-side search once those endpoints accept a term.
  */
-export function useLookupPaging(step = 100) {
+/** How many rows a dropdown loads at first, and how many each "Load more" adds. */
+export const LOOKUP_PAGE_SIZE = 50
+
+export function useLookupPaging(step = LOOKUP_PAGE_SIZE) {
   const [perPage, setPerPage] = useState(step)
   const loadMore = useCallback(() => setPerPage(size => size + step), [step])
+  /** Back to the first page — for when the search text changes. */
+  const reset = useCallback(() => setPerPage(step), [step])
 
   return {
     perPage,
     loadMore,
+    reset,
     /** True while the endpoint reports more rows than were fetched. */
     hasMore: (total: number | undefined) => (total ?? 0) > perPage,
   }

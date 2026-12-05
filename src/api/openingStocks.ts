@@ -2,8 +2,25 @@ import { apiRequest } from '@/api/client'
 import type { ApiEnvelope, PaginatedEnvelope } from '@/types/api'
 import type { ApiOpeningStock, CreateOpeningStockPayload } from '@/types/api/inventory'
 
-export function listOpeningStocks(): Promise<PaginatedEnvelope<ApiOpeningStock>> {
-  return apiRequest('/api/v1/opening-stocks', { query: { per_page: 100 } })
+/** One page of the list; dates narrow it on ERP-BE (`from_date` / `to_date`). */
+export interface DatedPageParams {
+  page?: number
+  perPage?: number
+  fromDate?: string
+  toDate?: string
+}
+
+export function listOpeningStocks(
+  params: DatedPageParams = {},
+): Promise<PaginatedEnvelope<ApiOpeningStock>> {
+  return apiRequest('/api/v1/opening-stocks', {
+    query: {
+      page: params.page ?? 1,
+      per_page: params.perPage ?? 20,
+      ...(params.fromDate ? { from_date: params.fromDate } : {}),
+      ...(params.toDate ? { to_date: params.toDate } : {}),
+    },
+  })
 }
 
 export function getOpeningStock(id: number): Promise<ApiEnvelope<ApiOpeningStock>> {

@@ -9,7 +9,6 @@ vi.mock('@/api/employees', () => ({
   createEmployee: vi.fn(),
   updateEmployee: vi.fn(),
   deleteEmployee: vi.fn(),
-  syncEmployeeRoles: vi.fn(),
 }))
 vi.mock('@/api/departments', () => ({
   listDepartments: vi.fn(),
@@ -37,7 +36,6 @@ import {
   deleteEmployee,
   getEmployee,
   listEmployees,
-  syncEmployeeRoles,
   updateEmployee,
 } from '@/api/employees'
 import { listShifts } from '@/api/shifts'
@@ -131,7 +129,6 @@ describe('useEmployees', () => {
     vi.mocked(createEmployee).mockReset()
     vi.mocked(updateEmployee).mockReset()
     vi.mocked(deleteEmployee).mockReset()
-    vi.mocked(syncEmployeeRoles).mockReset()
     vi.mocked(listDepartments).mockReset()
     vi.mocked(listDesignations).mockReset()
     vi.mocked(listShifts).mockReset()
@@ -257,17 +254,11 @@ describe('employee mutations', () => {
     vi.mocked(createEmployee).mockReset()
     vi.mocked(updateEmployee).mockReset()
     vi.mocked(deleteEmployee).mockReset()
-    vi.mocked(syncEmployeeRoles).mockReset()
     useHRLocalStore.setState({ employeeExtras: {}, designationExtras: {} })
   })
 
-  it('useCreateEmployee stores extras locally and syncs the role when given', async () => {
+  it('useCreateEmployee sends salary/location and the role in the payload', async () => {
     vi.mocked(createEmployee).mockResolvedValue({
-      status: 'success',
-      message: 'ok',
-      data: apiEmployee,
-    })
-    vi.mocked(syncEmployeeRoles).mockResolvedValue({
       status: 'success',
       message: 'ok',
       data: apiEmployee,
@@ -282,41 +273,19 @@ describe('employee mutations', () => {
           username: 'jane',
           phone_number: '9876543210',
           password: 'secret123',
+          role: 'Manager',
         },
         extra: { salary: 75000 },
-        role: 'Manager',
       })
     })
 
-    expect(useHRLocalStore.getState().employeeExtras['100']).toEqual({ salary: 75000 })
-    expect(syncEmployeeRoles).toHaveBeenCalledWith(100, { roles: ['Manager'] })
+    expect(createEmployee).toHaveBeenCalledWith(
+      expect.objectContaining({ role: 'Manager', salary: 75000, work_location: null }),
+    )
+    expect(useHRLocalStore.getState().employeeExtras['100']).toBeUndefined()
   })
 
-  it('useCreateEmployee does not call syncEmployeeRoles when no role is given', async () => {
-    vi.mocked(createEmployee).mockResolvedValue({
-      status: 'success',
-      message: 'ok',
-      data: apiEmployee,
-    })
-
-    const { result } = renderHook(() => useCreateEmployee(), { wrapper: createQueryWrapper() })
-    await act(async () => {
-      await result.current.mutateAsync({
-        payload: {
-          name: 'Jane Doe',
-          email: 'jane@example.com',
-          username: 'jane',
-          phone_number: '9876543210',
-          password: 'secret123',
-        },
-        extra: {},
-      })
-    })
-
-    expect(syncEmployeeRoles).not.toHaveBeenCalled()
-  })
-
-  it('useUpdateEmployee calls updateEmployee with id/payload and stores extras', async () => {
+  it('useUpdateEmployee sends salary/location to ERP-BE and drops the local copy', async () => {
     vi.mocked(updateEmployee).mockResolvedValue({
       status: 'success',
       message: 'ok',
@@ -332,8 +301,12 @@ describe('employee mutations', () => {
       })
     })
 
-    expect(updateEmployee).toHaveBeenCalledWith(100, { name: 'Jane Renamed' })
-    expect(useHRLocalStore.getState().employeeExtras['100']).toEqual({ location: 'Pune' })
+    expect(updateEmployee).toHaveBeenCalledWith(100, {
+      name: 'Jane Renamed',
+      salary: null,
+      work_location: 'Pune',
+    })
+    expect(useHRLocalStore.getState().employeeExtras['100']).toBeUndefined()
   })
 
   it('useDeleteEmployee removes the local extras for the deleted employee', async () => {

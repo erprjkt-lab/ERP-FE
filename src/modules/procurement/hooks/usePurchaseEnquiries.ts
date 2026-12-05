@@ -4,7 +4,7 @@ import {
   createPurchaseEnquiryManual,
   getPurchaseEnquiry,
   getQuotationComparison,
-  listPurchaseEnquiries,
+  getPurchaseEnquiryItemCounts,
   listPurchaseEnquiryItems,
   updatePurchaseEnquiry,
 } from '@/api/purchaseEnquiries'
@@ -110,6 +110,7 @@ function toPurchaseEnquiry(api: ApiPurchaseEnquiry): PurchaseEnquiry {
   return {
     id: String(api.id),
     enquiryNumber: api.enquiry_number,
+    purchaseOrderId: api.purchase_order_id ? String(api.purchase_order_id) : undefined,
     enquiryDate: api.enquiry_date,
     enquiryDueDate: api.enquiry_due_date,
     priority: api.priority as Priority,
@@ -147,14 +148,6 @@ function toUpdatePayload(input: Partial<PurchaseEnquiryManualInput>): PurchaseEn
     supplier_ids: input.suppliers?.map(s => Number(s.supplierId)),
     items: input.items?.map(toItemPayload),
   }
-}
-
-export function usePurchaseEnquiries() {
-  const query = useQuery({
-    queryKey: ['purchase-enquiries'],
-    queryFn: async () => (await listPurchaseEnquiries()).data,
-  })
-  return { data: (query.data ?? []).map(toPurchaseEnquiry), isLoading: query.isLoading }
 }
 
 export function usePurchaseEnquiry(id: string | undefined) {
@@ -366,10 +359,23 @@ function toPurchaseEnquiryItemRow(api: ApiPurchaseEnquiryItemRow): PurchaseEnqui
     requiredQty: Number(api.required_qty),
     uomName: api.uom_name ?? undefined,
     requiredDate: api.required_date ?? undefined,
+    purchaseOrderId: api.purchase_order_id ? String(api.purchase_order_id) : undefined,
   }
 }
 
 // Item-wise (one row per line) listing — server-side paginated.
+/** Quick-filter counts per enquiry status, counted on ERP-BE across every line. */
+export function usePurchaseEnquiryItemCounts(
+  params: Pick<ItemListParams, 'search' | 'fromDate' | 'toDate'> = {},
+) {
+  const query = useQuery({
+    queryKey: ['purchase-enquiries', 'items', 'counts', params],
+    queryFn: async () => (await getPurchaseEnquiryItemCounts(params)).data,
+    placeholderData: keepPreviousData,
+  })
+  return query.data ?? {}
+}
+
 export function usePurchaseEnquiryItems(params: ItemListParams = {}) {
   const query = useQuery({
     queryKey: ['purchase-enquiries', 'items', params],

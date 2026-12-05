@@ -1,5 +1,5 @@
 import { apiRequest } from '@/api/client'
-import { useAuthStore } from '@/store/authStore'
+import { dateRangeQuery } from '@/api/dateRange'
 import type { ApiEnvelope, ItemListParams, PaginatedEnvelope } from '@/types/api'
 import type {
   ApiDeliveryChallan,
@@ -27,35 +27,25 @@ export function cancelDeliveryChallan(id: number): Promise<ApiEnvelope<ApiDelive
   return apiRequest(`/api/v1/delivery-challans/${id}/cancel`, { method: 'POST' })
 }
 
-// Binary response, so it can't go through apiRequest — fetch it directly with
-// the auth header and hand the browser a blob URL to download.
-export async function downloadDeliveryChallanPdf(id: number, fileName: string): Promise<void> {
-  const token = useAuthStore.getState().token
-  const base = import.meta.env.VITE_API_BASE_URL
-  const response = await fetch(`${base}/api/v1/delivery-challans/${id}/pdf`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-  })
-  if (!response.ok) throw new Error('Failed to download the delivery challan PDF')
-  const blob = await response.blob()
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `${fileName}.pdf`
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  URL.revokeObjectURL(url)
+// Flat one-row-per-challan-line listing (joined with challan, customer, item and UOM).
+export interface DeliveryChallanItemListParams extends ItemListParams {
+  partyId?: string
+  /** Only lines with dispatch qty still to bill (ERP-BE `pending_billing`). */
+  pendingBilling?: boolean
 }
 
-// Flat one-row-per-challan-line listing (joined with challan, customer, item and UOM).
 export function listDeliveryChallanItems(
-  params: ItemListParams = {},
+  params: DeliveryChallanItemListParams = {},
 ): Promise<PaginatedEnvelope<ApiDeliveryChallanItemRow>> {
   return apiRequest('/api/v1/delivery-challan-items', {
     query: {
+      ...dateRangeQuery(params),
       page: params.page ?? 1,
       per_page: params.perPage ?? 20,
       ...(params.status ? { status: params.status } : {}),
+      ...(params.search ? { search: params.search } : {}),
+      ...(params.partyId ? { party_id: params.partyId } : {}),
+      ...(params.pendingBilling ? { pending_billing: 1 } : {}),
     },
   })
 }

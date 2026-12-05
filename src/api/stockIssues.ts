@@ -1,5 +1,5 @@
 import { apiRequest } from '@/api/client'
-import type { ApiEnvelope } from '@/types/api'
+import type { ApiEnvelope, PaginatedEnvelope } from '@/types/api'
 import type {
   ApiStockIssue,
   DirectIssuePayload,
@@ -25,10 +25,11 @@ export function issueAgainstRequisition(
   })
 }
 
+// ERP-BE pages this list (15 rows when no per_page is sent).
 export function listAllStockIssues(
   filters: StockIssueFilters = {},
-): Promise<ApiEnvelope<ApiStockIssue[]>> {
-  return apiRequest('/api/v1/stock-issues', { query: { ...filters } })
+): Promise<PaginatedEnvelope<ApiStockIssue>> {
+  return apiRequest('/api/v1/stock-issues', { query: { per_page: 20, ...filters } })
 }
 
 export function createDirectStockIssue(

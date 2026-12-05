@@ -1,4 +1,5 @@
 import { apiRequest } from '@/api/client'
+import { dateRangeQuery } from '@/api/dateRange'
 import type { ApiEnvelope, ItemListParams, PaginatedEnvelope } from '@/types/api'
 import type {
   ApiSalesOrder,
@@ -13,9 +14,11 @@ export function listSalesOrders(
 ): Promise<PaginatedEnvelope<ApiSalesOrder>> {
   return apiRequest('/api/v1/sales-orders', {
     query: {
+      ...dateRangeQuery(params),
       page: params.page ?? 1,
       per_page: params.perPage ?? 20,
       ...(params.status ? { status: params.status } : {}),
+      ...(params.search ? { search: params.search } : {}),
     },
   })
 }
@@ -71,10 +74,12 @@ export function listSalesOrderItems(
 ): Promise<PaginatedEnvelope<ApiSalesOrderItemRow>> {
   return apiRequest('/api/v1/sales-order-items', {
     query: {
+      ...dateRangeQuery(params),
       page: params.page ?? 1,
       per_page: params.perPage ?? 20,
       ...(params.status ? { status: params.status } : {}),
       ...(params.itemId ? { item_id: params.itemId } : {}),
+      ...(params.search ? { search: params.search } : {}),
     },
   })
 }

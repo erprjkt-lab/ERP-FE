@@ -16,6 +16,7 @@ export interface Designation extends BaseEntity {
   level: number
   departmentId: ID | null
   department?: Department
+  departmentName?: string
 }
 
 export interface Shift extends BaseEntity {
@@ -46,6 +47,9 @@ export interface Employee extends BaseEntity {
   designation?: Designation
   shiftId?: ID | null
   shift?: Shift
+  departmentName?: string
+  designationName?: string
+  shiftName?: string
   role?: string
   managerId?: ID | null
   manager?: Pick<Employee, 'id' | 'fullName' | 'email' | 'avatar'>

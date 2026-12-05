@@ -17,6 +17,16 @@ export function getStockBalance(
   return apiRequest('/api/v1/stock/balance', { query: { ...params } })
 }
 
+/** Lots for several items in one call, keyed by item id (ERP-BE `POST /stock/balances/batch`). */
+export function getStockBalancesBatch(
+  itemIds: number[],
+): Promise<ApiEnvelope<Record<string, ApiItemStockBalance[]>>> {
+  return apiRequest('/api/v1/stock/balances/batch', {
+    method: 'POST',
+    body: { item_ids: itemIds },
+  })
+}
+
 export function getStockLedger(
   filters: StockLedgerFilters = {},
 ): Promise<PaginatedEnvelope<ApiStockMovement>> {

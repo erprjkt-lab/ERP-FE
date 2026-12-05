@@ -18,7 +18,6 @@ import { getErrorMessage } from '@/api/client'
 import { FormDrawer } from '@/components/ui/FormDrawer'
 import { FormSection } from '@/components/ui/FormSection'
 import { DataTable } from '@/components/ui/DataTable'
-import { useLocations } from '@/modules/inventory/hooks/useLocations'
 import { useStockBalance, type StockBalanceRow } from '@/modules/inventory/hooks/useStockBalance'
 import { useItemBom } from '@/modules/production/hooks/useItemBom'
 import {
@@ -61,7 +60,6 @@ const IssueMaterialDrawerInner: FC<IssueMaterialDrawerProps> = ({
 
   const { data: bomLines = [] } = useItemBom(itemId)
   const { data: requirements = [] } = useBomRequirements(jobCardId)
-  const { data: locations = [] } = useLocations()
   const { mutateAsync: issueMaterial } = useIssueMaterial(jobCardId)
 
   const componentItemId = Form.useWatch('componentItemId', form) as string | undefined
@@ -76,7 +74,6 @@ const IssueMaterialDrawerInner: FC<IssueMaterialDrawerProps> = ({
   const issuedQty = selectedRequirement?.issuedQty ?? 0
   const remainingQty = Math.max(requiredQty - issuedQty, 0)
 
-  const locationNameById = useMemo(() => new Map(locations.map(l => [l.id, l.name])), [locations])
   const issuableRows = useMemo(() => stockRows.filter(row => row.qty > 0), [stockRows])
   const totalSelected = Object.values(issueQtyByRow).reduce((sum, qty) => sum + (qty || 0), 0)
 
@@ -94,9 +91,8 @@ const IssueMaterialDrawerInner: FC<IssueMaterialDrawerProps> = ({
   const columns: TableColumnsType<StockBalanceRow> = [
     {
       title: 'Location',
-      dataIndex: 'locationId',
+      dataIndex: 'locationName',
       key: 'locationId',
-      render: id => locationNameById.get(id) ?? id,
     },
     { title: 'Batch No', dataIndex: 'batchNo', key: 'batchNo', render: v => v || '—' },
     { title: 'Heat No', dataIndex: 'heatNo', key: 'heatNo', render: v => v || '—' },
@@ -153,6 +149,7 @@ const IssueMaterialDrawerInner: FC<IssueMaterialDrawerProps> = ({
           store_location_id: Number(row.locationId),
           batch_no: row.batchNo || undefined,
           heat_no: row.heatNo || undefined,
+          serial_no: row.serialNo || undefined,
           issued_qty: qty,
         })),
       })

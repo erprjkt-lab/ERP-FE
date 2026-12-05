@@ -8,8 +8,8 @@ import { getErrorMessage } from '@/api/client'
 import { FormDrawer } from '@/components/ui/FormDrawer'
 import { FormField } from '@/components/ui/FormField'
 import { FormSection } from '@/components/ui/FormSection'
-import { useCustomers } from '@/modules/masters/hooks/useCustomers'
-import { useLocations } from '@/modules/inventory/hooks/useLocations'
+import { useActiveLocations } from '@/modules/inventory/hooks/useLocations'
+import { useSalesCustomers } from '@/modules/sales/hooks/useSalesCustomers'
 import { useProcurementItems } from '@/modules/procurement/hooks/useProcurementItems'
 import type { CustomerComplaint } from '@/types/quality'
 import {
@@ -17,6 +17,7 @@ import {
   useUpdateCustomerComplaint,
 } from '../hooks/useCustomerComplaints'
 import { deferMount } from '@/components/ui/deferMount'
+import { savedLabels, usePagedLookup } from '@/hooks/usePagedLookup'
 
 const DATE_FORMAT = 'YYYY-MM-DD'
 
@@ -39,9 +40,18 @@ const CustomerComplaintFormDrawerInner: FC<CustomerComplaintFormDrawerProps> = (
   const [form] = Form.useForm()
   const isEdit = !!complaint
 
-  const { data: customers = [] } = useCustomers()
-  const { data: locations = [] } = useLocations()
-  const { data: items, loadMore: loadMoreItems, hasMore: hasMoreItems } = useProcurementItems()
+  const { data: customers, select: customersSelect } = usePagedLookup(useSalesCustomers, {
+    saved: savedLabels([[complaint?.partyId, complaint?.partyName]]),
+  })
+  const { data: locations, select: locationsSelect } = usePagedLookup(useActiveLocations, {
+    saved: savedLabels([[complaint?.returnLocationId, complaint?.returnLocationName]]),
+  })
+  const { data: items, select: itemsSelect } = useProcurementItems(
+    false,
+    true,
+    undefined,
+    savedLabels([[complaint?.itemId, complaint?.itemName]]),
+  )
   const { mutateAsync: createComplaint, isPending: creating } = useCreateCustomerComplaint()
   const { mutateAsync: updateComplaint, isPending: updating } = useUpdateCustomerComplaint()
 
@@ -114,9 +124,7 @@ const CustomerComplaintFormDrawerInner: FC<CustomerComplaintFormDrawerProps> = (
 
   const customerOptions = customers.map(c => ({ label: `${c.code} — ${c.name}`, value: c.id }))
   const itemOptions = items.map(i => ({ label: `${i.code} — ${i.name}`, value: i.id }))
-  const locationOptions = locations
-    .filter(l => l.isActive)
-    .map(l => ({ label: `${l.code} — ${l.name}`, value: l.id }))
+  const locationOptions = locations.map(l => ({ label: `${l.code} — ${l.name}`, value: l.id }))
 
   return (
     <FormDrawer
@@ -145,6 +153,7 @@ const CustomerComplaintFormDrawerInner: FC<CustomerComplaintFormDrawerProps> = (
                   name="partyId"
                   fieldType="select"
                   placeholder="Select customer"
+                  {...customersSelect}
                   options={customerOptions}
                   rules={[{ required: true, message: 'Customer is required' }]}
                 />
@@ -158,8 +167,7 @@ const CustomerComplaintFormDrawerInner: FC<CustomerComplaintFormDrawerProps> = (
                   fieldType="select"
                   placeholder="Select item"
                   options={itemOptions}
-                  hasMore={hasMoreItems}
-                  onLoadMore={loadMoreItems}
+                  {...itemsSelect}
                   rules={[{ required: true, message: 'Item is required' }]}
                 />
               </Col>
@@ -214,6 +222,7 @@ const CustomerComplaintFormDrawerInner: FC<CustomerComplaintFormDrawerProps> = (
                       name="returnLocationId"
                       fieldType="select"
                       placeholder="Select location"
+                      {...locationsSelect}
                       options={locationOptions}
                       rules={[{ required: true, message: 'Return location is required' }]}
                     />

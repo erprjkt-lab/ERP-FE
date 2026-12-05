@@ -1,4 +1,5 @@
 import { apiRequest } from '@/api/client'
+import { dateRangeQuery } from '@/api/dateRange'
 import type { ApiEnvelope, PaginatedEnvelope } from '@/types/api'
 import type { ApiSalesQuotation, SalesQuotationPayload } from '@/types/api/sales'
 import type { SalesListParams } from './salesEnquiries'
@@ -8,9 +9,11 @@ export function listSalesQuotations(
 ): Promise<PaginatedEnvelope<ApiSalesQuotation>> {
   return apiRequest('/api/v1/sales-quotations', {
     query: {
+      ...dateRangeQuery(params),
       page: params.page ?? 1,
       per_page: params.perPage ?? 20,
       ...(params.status ? { status: params.status } : {}),
+      ...(params.search ? { search: params.search } : {}),
     },
   })
 }

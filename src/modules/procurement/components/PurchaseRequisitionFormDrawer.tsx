@@ -1,11 +1,11 @@
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons'
 import { App, Button, DatePicker, Form, Input, InputNumber, Select, Typography } from 'antd'
-import { loadMoreRender } from '@/components/ui/loadMoreRender'
-import type { FormInstance, FormListFieldData, SelectProps } from 'antd'
+import type { FormInstance, FormListFieldData } from 'antd'
 import dayjs from 'dayjs'
 import type { FC } from 'react'
 import { useEffect } from 'react'
 import { FormDrawer } from '@/components/ui/FormDrawer'
+import { ItemGridHeader } from '@/components/ui/ItemGridHeader'
 import { FormSection } from '@/components/ui/FormSection'
 import { useDepartments } from '@/modules/hr/hooks/useDepartments'
 import type { Priority } from '@/types/procurement'
@@ -20,6 +20,8 @@ import {
 } from '../hooks/usePurchaseRequisitions'
 import { getErrorMessage } from '@/api/client'
 import { deferMount } from '@/components/ui/deferMount'
+import { savedItemLabels, savedLabels, usePagedLookup } from '@/hooks/usePagedLookup'
+import type { LookupSelectProps } from '@/hooks/usePagedLookup'
 
 interface ItemRowValues {
   itemId: string
@@ -46,8 +48,15 @@ const PurchaseRequisitionFormDrawerInner: FC<PurchaseRequisitionFormDrawerProps>
   const isEdit = !!requisitionId
 
   const { data: requisition, isLoading: loadingRecord } = usePurchaseRequisition(requisitionId)
-  const { data: departments } = useDepartments()
-  const { data: items, loadMore: loadMoreItems, hasMore: hasMoreItems } = useProcurementItems()
+  const { data: departments, select: departmentsSelect } = usePagedLookup(useDepartments, {
+    saved: savedLabels([[requisition?.departmentId, requisition?.departmentName]]),
+  })
+  const { data: items, select: itemsSelect } = useProcurementItems(
+    false,
+    true,
+    undefined,
+    savedItemLabels(requisition?.items),
+  )
   const { mutateAsync: createRequisition, isPending: creating } = useCreatePurchaseRequisition()
   const { mutateAsync: updateRequisition, isPending: updating } = useUpdatePurchaseRequisition()
 
@@ -85,6 +94,12 @@ const PurchaseRequisitionFormDrawerInner: FC<PurchaseRequisitionFormDrawerProps>
     onClose()
   }
 
+  // A line kept from the saved record keeps the uom it was saved with: its
+  // item can sit past what the item picker has loaded, leaving no uom to
+  // read from the list — and ERP-BE requires one on every line.
+  const savedUomId = (itemId: string) =>
+    [...(requisition?.items ?? [])].find(saved => String(saved.itemId) === String(itemId))?.uomId
+
   const handleSubmit = async () => {
     if (isLocked) return
     let values: {
@@ -108,7 +123,7 @@ const PurchaseRequisitionFormDrawerInner: FC<PurchaseRequisitionFormDrawerProps>
         itemName: item?.name,
         itemDescription: row.itemDescription,
         requiredQty: row.requiredQty,
-        uomId: item?.uomId ?? null,
+        uomId: item?.uomId ?? savedUomId(row.itemId) ?? null,
         uomName: item?.uomName,
         requiredDate: row.requiredDate ? row.requiredDate.format('YYYY-MM-DD') : null,
         remarks: row.remarks,
@@ -126,7 +141,7 @@ const PurchaseRequisitionFormDrawerInner: FC<PurchaseRequisitionFormDrawerProps>
 
     try {
       if (isEdit && requisition) {
-        await updateRequisition({ id: requisition.id, payload })
+        await updateRequisition({ id: requisition.id, payload, updatedAt: requisition.updatedAt })
       } else {
         await createRequisition(payload)
       }
@@ -182,6 +197,7 @@ const PurchaseRequisitionFormDrawerInner: FC<PurchaseRequisitionFormDrawerProps>
               <Form.Item label="Department" name="departmentId">
                 <Select
                   placeholder="Select department"
+                  {...departmentsSelect}
                   options={departmentOptions}
                   allowClear
                   showSearch
@@ -222,14 +238,20 @@ const PurchaseRequisitionFormDrawerInner: FC<PurchaseRequisitionFormDrawerProps>
                       paddingBottom: 4,
                     }}
                   >
-                    <div style={{ minWidth: 700 }}>
+                    <div style={{ minWidth: 860 }}>
+                      <ItemGridHeader
+                        template={
+                          'minmax(220px, 2.2fr) minmax(120px, 1fr) 90px 120px minmax(110px, 1fr) 32px'
+                        }
+                        labels={['Item', 'Description', 'Qty', 'Required By', 'Remarks', '']}
+                      />
                       {fields.map(field => (
                         <RequisitionItemRow
                           key={field.key}
                           field={field}
                           form={form}
                           itemOptions={itemOptions}
-                          itemsPopupRender={loadMoreRender(hasMoreItems, loadMoreItems)}
+                          itemsSelect={itemsSelect}
                           items={items}
                           onRemove={() => remove(field.name)}
                         />
@@ -259,7 +281,7 @@ interface RequisitionItemRowProps {
   field: FormListFieldData
   form: FormInstance
   itemOptions: { label: string; value: string }[]
-  itemsPopupRender?: SelectProps['popupRender']
+  itemsSelect?: LookupSelectProps
   items: ProcurementItemOption[]
   onRemove: () => void
 }
@@ -268,7 +290,7 @@ const RequisitionItemRow: FC<RequisitionItemRowProps> = ({
   field,
   form,
   itemOptions,
-  itemsPopupRender,
+  itemsSelect,
   items,
   onRemove,
 }) => {
@@ -277,9 +299,11 @@ const RequisitionItemRow: FC<RequisitionItemRowProps> = ({
 
   return (
     <div
+      className="erp-item-grid"
       style={{
         display: 'grid',
-        gridTemplateColumns: '2fr 1fr 100px 130px 1fr 32px',
+        gridTemplateColumns:
+          'minmax(220px, 2.2fr) minmax(120px, 1fr) 90px 120px minmax(110px, 1fr) 32px',
         gap: '0 8px',
         alignItems: 'start',
       }}
@@ -288,7 +312,7 @@ const RequisitionItemRow: FC<RequisitionItemRowProps> = ({
         <Select
           placeholder="Select item"
           options={itemOptions}
-          popupRender={itemsPopupRender}
+          {...itemsSelect}
           showSearch
           filterOption={(input, option) =>
             String(option?.label ?? '')
@@ -305,7 +329,7 @@ const RequisitionItemRow: FC<RequisitionItemRowProps> = ({
         rules={[{ required: true, message: 'Required' }]}
       >
         <InputNumber
-          placeholder={selectedItem ? selectedItem.uomName : 'Qty'}
+          placeholder={selectedItem?.uomName || 'Qty'}
           min={0.0001}
           style={{ width: '100%' }}
         />

@@ -1,5 +1,5 @@
 import { ApartmentOutlined, ExperimentOutlined, UnorderedListOutlined } from '@ant-design/icons'
-import { Card } from 'antd'
+import { Card, Col, Input, Row } from 'antd'
 import type { TableColumnsType } from 'antd'
 import type { FC } from 'react'
 import { useState } from 'react'
@@ -8,6 +8,8 @@ import { DataTable } from '@/components/ui/DataTable'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import type { TableActionItem } from '@/components/ui'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
+import { useServerPagination } from '@/hooks/useServerPagination'
 import { useFinishedGoods } from '@/modules/masters/hooks/useFinishedGoods'
 import type { FinishedGood } from '@/types/masters'
 import { InspectionParametersDrawer } from '../components/InspectionParametersDrawer'
@@ -68,7 +70,15 @@ const getBomActions = (record: FinishedGood, a: BomRowActions): TableActionItem[
 export const BomList: FC = () => {
   const { canRead: canReadBom } = useModulePermission('item-bom')
   const { canRead: canReadInspection } = useModulePermission('inspection-parameters')
-  const { data: finishedGoods = [], isLoading } = useFinishedGoods()
+  // Paged on ERP-BE; the item names come with each row, so no lookups ride along.
+  const [searchInput, setSearchInput] = useState('')
+  const search = useDebouncedValue(searchInput.trim(), 300)
+  const { page, pageSize, paginationProps } = useServerPagination(20, search)
+  const {
+    data: finishedGoods = [],
+    meta,
+    isLoading,
+  } = useFinishedGoods(page, pageSize, true, true, search || undefined)
   const [inspectionItemId, setInspectionItemId] = useState<string>()
   const [processRouteItemId, setProcessRouteItemId] = useState<string>()
   const [bomItemId, setBomItemId] = useState<string>()
@@ -88,7 +98,18 @@ export const BomList: FC = () => {
         title="Bill of Materials"
         subtitle="Select a finished good to define its process route or material BOM"
         breadcrumbs={[{ label: 'Production' }, { label: 'BOM' }]}
-      />
+      >
+        <Row gutter={[12, 12]}>
+          <Col xs={24} sm={12} md={8}>
+            <Input.Search
+              placeholder="Search by item code or name..."
+              value={searchInput}
+              onChange={e => setSearchInput(e.target.value)}
+              allowClear
+            />
+          </Col>
+        </Row>
+      </PageHeader>
 
       <Card
         style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
@@ -102,6 +123,7 @@ export const BomList: FC = () => {
           rowKey="id"
           loading={isLoading}
           totalLabel="finished goods"
+          pagination={paginationProps(meta?.total)}
           fillHeight
           rowActions={record => getBomActions(record, rowActions)}
         />

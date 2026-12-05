@@ -13,11 +13,13 @@ import type { FC } from 'react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { usePagePermission } from '@/hooks/usePagePermission'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useServerPagination } from '@/hooks/useServerPagination'
 import { DataTable } from '@/components/ui/DataTable'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import type { TableActionItem } from '@/components/ui/TableActionBar'
+import { usePdfDownload, type PdfDownload } from '@/hooks/usePdfDownload'
 import { useModulePermission } from '@/store/permissionStore'
 import type { PurchaseRequisition } from '@/types/procurement'
 import { PurchaseEnquiryFormDrawer } from '../components/PurchaseEnquiryFormDrawer'
@@ -25,17 +27,18 @@ import { PurchaseRequisitionFormDrawer } from '../components/PurchaseRequisition
 import { REQUISITION_STATUS_BADGE, REQUISITION_STATUS_LABELS } from '../constants'
 import type { RequisitionDisplayStatus } from '../constants'
 import {
-  hasEnquiryCreated,
   requisitionDisplayStatus,
+  usePurchaseRequisitionCounts,
   useApproveRequisition,
   useDeletePurchaseRequisition,
-  useFetchPurchaseRequisition,
   usePurchaseRequisitions,
   useRejectRequisition,
 } from '../hooks/usePurchaseRequisitions'
 import { useProcurementFilters, useProcurementStore } from '../store/procurementStore'
 import { getErrorMessage } from '@/api/client'
 import { formatDateTime } from '@/utils/date'
+import { DateRangeFilter, dateRangeKey } from '@/components/ui/DateRangeFilter'
+import type { DateRangeParams } from '@/api/dateRange'
 
 const STATUS_TABS = Object.keys(REQUISITION_STATUS_LABELS) as RequisitionDisplayStatus[]
 
@@ -46,6 +49,7 @@ interface RowActions {
   onApprove: (record: PurchaseRequisition) => void
   onReject: (record: PurchaseRequisition) => void
   onCreateEnquiry: (record: PurchaseRequisition) => void
+  pdf: PdfDownload
   /** What the signed-in user may do here; drives which row actions render. */
   can: {
     modify: boolean
@@ -65,6 +69,11 @@ const getRequisitionActions = (record: PurchaseRequisition, a: RowActions): Tabl
       variant: 'default',
       onClick: () => a.onView(record),
     },
+    a.pdf.item({
+      path: `/api/v1/purchase-requisitions/${record.id}/pdf`,
+      fileName: record.requisitionNumber,
+      key: record.id,
+    }),
   ]
 
   if (status === 'PENDING_APPROVAL') {
@@ -192,14 +201,35 @@ export const PurchaseRequisitionList: FC = () => {
   const { canWrite: canWriteEnquiries } = useModulePermission('purchase-enquiries')
   const [drawerState, setDrawerState] = useState<{ mode: 'add' } | { mode: 'edit'; id: string }>()
   const [createEnquiryFromPrId, setCreateEnquiryFromPrId] = useState<string>()
-  const { page, pageSize, paginationProps } = useServerPagination()
-  const { data: requisitions, meta, isLoading } = usePurchaseRequisitions(page, pageSize)
+  const filters = useProcurementFilters('requisition')
+  // Requisition-number search, the status tabs (incl. "Enquiry Created", which
+  // ERP-BE decides) and their counts all run on ERP-BE across every page.
+  const search = useDebouncedValue(filters.search.trim(), 300)
+  // Date window, filtered on ERP-BE across every page.
+  const [dates, setDates] = useState<DateRangeParams>({})
+  const { page, pageSize, paginationProps } = useServerPagination(
+    100,
+    `${search}|${dateRangeKey(dates)}|${filters.status ?? ''}`,
+  )
+  const {
+    data: requisitions,
+    meta,
+    isLoading,
+  } = usePurchaseRequisitions(
+    page,
+    pageSize,
+    true,
+    search || undefined,
+    undefined,
+    dates,
+    filters.status ?? undefined,
+  )
+  const counts = usePurchaseRequisitionCounts(search || undefined, dates)
   const { mutateAsync: deleteRequisition } = useDeletePurchaseRequisition()
   const { mutateAsync: approve } = useApproveRequisition()
   const { mutateAsync: reject } = useRejectRequisition()
-  const fetchRequisition = useFetchPurchaseRequisition()
-  const filters = useProcurementFilters('requisition')
   const setFilter = useProcurementStore(s => s.setFilter)
+  const pdf = usePdfDownload()
 
   const run = async (task: () => Promise<unknown>, success: string) => {
     try {
@@ -211,6 +241,7 @@ export const PurchaseRequisitionList: FC = () => {
   }
 
   const rowActions: RowActions = {
+    pdf,
     onView: record => navigate(`/purchase/requisitions/${record.id}`),
     onEdit: record => setDrawerState({ mode: 'edit', id: record.id }),
     onDelete: record =>
@@ -253,40 +284,25 @@ export const PurchaseRequisitionList: FC = () => {
     },
     // The list endpoint doesn't return items, so check pending qty before
     // opening the enquiry form rather than letting the backend reject it.
-    onCreateEnquiry: async record => {
-      try {
-        const full = await fetchRequisition(record.id)
-        if (hasEnquiryCreated(full)) {
-          message.info(`An enquiry has already been created for ${record.requisitionNumber}`)
-          return
-        }
-        setCreateEnquiryFromPrId(record.id)
-      } catch (error) {
-        message.error(getErrorMessage(error))
+    // The row already carries the requisition's items and their pending qty —
+    // the same data its "Enquiry Created" status is drawn from — so the check
+    // reads the row rather than fetching the requisition again.
+    onCreateEnquiry: record => {
+      if (requisitionDisplayStatus(record) === 'ENQUIRY_CREATED') {
+        message.info(`An enquiry has already been created for ${record.requisitionNumber}`)
+        return
       }
+      setCreateEnquiryFromPrId(record.id)
     },
   }
 
   const columns = getColumns()
 
-  const searched = requisitions.filter(
-    pr =>
-      !filters.search || pr.requisitionNumber.toLowerCase().includes(filters.search.toLowerCase()),
-  )
-  const countByStatus = searched.reduce<Record<string, number>>((acc, pr) => {
-    const status = requisitionDisplayStatus(pr)
-    acc[status] = (acc[status] ?? 0) + 1
-    return acc
-  }, {})
-  const filtered = filters.status
-    ? searched.filter(pr => requisitionDisplayStatus(pr) === filters.status)
-    : searched
-
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <PageHeader
         title="Purchase Requisitions"
-        subtitle={`${filtered.length} of ${requisitions.length} requisitions`}
+        subtitle={`${requisitions.length} of ${meta?.total ?? requisitions.length} requisitions`}
         breadcrumbs={[{ label: 'Purchase', href: '/purchase' }, { label: 'Requisitions' }]}
         actions={
           canWrite ? (
@@ -301,6 +317,9 @@ export const PurchaseRequisitionList: FC = () => {
         }
       >
         <Row gutter={[12, 12]} align="middle">
+          <Col xs={24} sm={12} md={7}>
+            <DateRangeFilter value={dates} onChange={setDates} />
+          </Col>
           <Col xs={24} sm={12} md={8}>
             <Input.Search
               placeholder="Search by requisition #..."
@@ -314,10 +333,10 @@ export const PurchaseRequisitionList: FC = () => {
           activeKey={filters.status ?? 'ALL'}
           onChange={key => setFilter('requisition', 'status', key === 'ALL' ? null : key)}
           items={[
-            { key: 'ALL', label: `All (${searched.length})` },
+            { key: 'ALL', label: `All (${counts.all ?? 0})` },
             ...STATUS_TABS.map(status => ({
               key: status,
-              label: `${REQUISITION_STATUS_LABELS[status]} (${countByStatus[status] ?? 0})`,
+              label: `${REQUISITION_STATUS_LABELS[status]} (${counts[status.toLowerCase()] ?? 0})`,
             })),
           ]}
         />
@@ -331,7 +350,7 @@ export const PurchaseRequisitionList: FC = () => {
       >
         <DataTable<PurchaseRequisition>
           columns={columns}
-          dataSource={filtered}
+          dataSource={requisitions}
           rowKey="id"
           loading={isLoading}
           totalLabel="requisitions"

@@ -28,7 +28,7 @@ import {
 } from '../hooks/useSalesEnquiries'
 import type { SalesEnquiryItemInput } from '../hooks/useSalesEnquiries'
 import { getErrorMessage } from '@/api/client'
-import { loadMoreRender } from '@/components/ui/loadMoreRender'
+import { savedItemLabels, savedLabels, usePagedLookup } from '@/hooks/usePagedLookup'
 
 interface ItemRowValues {
   itemId: string
@@ -54,9 +54,16 @@ export const SalesEnquiryForm: FC = () => {
   const { message } = App.useApp()
   const [form] = Form.useForm<EnquiryFormValues>()
 
-  const { data: customers } = useSalesCustomers()
-  const { data: items, loadMore: loadMoreItems, hasMore: hasMoreItems } = useProcurementItems()
   const { data: existing, isLoading } = useSalesEnquiry(id)
+  const { data: customers, select: customersSelect } = usePagedLookup(useSalesCustomers, {
+    saved: savedLabels([[existing?.partyId, existing?.partyName]]),
+  })
+  const { data: items, select: itemsSelect } = useProcurementItems(
+    false,
+    true,
+    undefined,
+    savedItemLabels(existing?.items),
+  )
   const { mutateAsync: create, isPending: creating } = useCreateSalesEnquiry()
   const { mutateAsync: update, isPending: updating } = useUpdateSalesEnquiry()
 
@@ -78,6 +85,12 @@ export const SalesEnquiryForm: FC = () => {
     })
   }, [existing, form])
 
+  // A line kept from the saved record keeps the uom it was saved with: its
+  // item can sit past what the item picker has loaded, leaving no uom to
+  // read from the list — and ERP-BE requires one on every line.
+  const savedUomId = (itemId: string) =>
+    [...(existing?.items ?? [])].find(saved => String(saved.itemId) === String(itemId))?.uomId
+
   const handleFinish = async (values: EnquiryFormValues) => {
     const itemRows: SalesEnquiryItemInput[] = values.items.map(row => {
       const item = items.find(i => i.id === row.itemId)
@@ -85,7 +98,7 @@ export const SalesEnquiryForm: FC = () => {
       const prev = existing?.items.find(i => String(i.itemId) === row.itemId)
       return {
         itemId: row.itemId,
-        uomId: item?.uomId ?? null,
+        uomId: item?.uomId ?? savedUomId(row.itemId) ?? null,
         qty: row.qty,
         annualVolume: prev?.annualVolume ?? null,
         drawingNo: prev?.drawingNo ?? null,
@@ -166,6 +179,7 @@ export const SalesEnquiryForm: FC = () => {
                 >
                   <Select
                     placeholder="Select customer"
+                    {...customersSelect}
                     options={customerOptions}
                     showSearch
                     filterOption={(input, option) =>
@@ -217,7 +231,7 @@ export const SalesEnquiryForm: FC = () => {
                             <Select
                               placeholder="Select item"
                               options={itemOptions}
-                              popupRender={loadMoreRender(hasMoreItems, loadMoreItems)}
+                              {...itemsSelect}
                               showSearch
                               filterOption={(input, option) =>
                                 String(option?.label ?? '')

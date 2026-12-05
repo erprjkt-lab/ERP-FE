@@ -8,6 +8,7 @@ import {
 import type { CreateDepartmentPayload, UpdateDepartmentPayload } from '@/types/api/hr'
 import type { ApiDepartment } from '@/types/api/hr'
 import type { Department } from '@/types/hr'
+import type { LookupOptions } from '@/hooks/usePagedLookup'
 
 function toDepartment(api: ApiDepartment): Department {
   return {
@@ -22,11 +23,16 @@ function toDepartment(api: ApiDepartment): Department {
   }
 }
 
-export function useDepartments(page = 1, perPage = 100) {
+export function useDepartments(
+  page = 1,
+  perPage = 100,
+  { search, enabled = true }: LookupOptions = {},
+) {
   const query = useQuery({
-    queryKey: ['departments', page, perPage],
-    queryFn: () => listDepartments(page, perPage),
+    queryKey: ['departments', page, perPage, search ?? ''],
+    queryFn: () => listDepartments(page, perPage, search),
     placeholderData: keepPreviousData,
+    enabled,
   })
   return {
     ...query,
