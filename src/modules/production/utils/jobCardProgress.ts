@@ -1,4 +1,10 @@
-import type { JobCardMovement, JobCardRouteStep, ProcessLog } from '@/types/production'
+import type {
+  Challan,
+  ChallanRequest,
+  JobCardMovement,
+  JobCardRouteStep,
+  ProcessLog,
+} from '@/types/production'
 
 export interface StepProgress {
   step: JobCardRouteStep
@@ -17,6 +23,9 @@ export interface StepProgress {
   pendingQty: number
   /** Produced OK here and not yet moved on to the next process. */
   readyToMoveQty: number
+  /** Spoken for by outsourcing here: requested and not yet back from the vendor.
+   *  Already taken out of pendingQty. Set by withOutsourceClaims. */
+  outsourcedQty?: number
   isFirst: boolean
   isLast: boolean
   isCurrent: boolean
@@ -162,4 +171,74 @@ export function computeJobCardTotals(
     completionPercent:
       orderedQty > 0 ? Math.min(Math.round((settledQty / orderedQty) * 100), 100) : 0,
   }
+}
+
+/** What is still waiting to be accepted on one movement. */
+export function outstandingOf(movement: JobCardMovement): number {
+  const settled = movement.acceptances.reduce(
+    (sum, acceptance) => sum + acceptance.acceptedQty + acceptance.shortQty,
+    0,
+  )
+  return Math.max(movement.movedQty - settled, 0)
+}
+
+/**
+ * Splits one accept (and short) qty across the open movements into a step,
+ * oldest first. ERP-BE balances each acceptance against its own movement's
+ * from/to process pair, so a step fed from two places — e.g. a rework send-back
+ * plus a forward move — needs one acceptance per movement, never the total
+ * posted against just one of them.
+ */
+export function splitAcceptance(
+  movements: JobCardMovement[],
+  acceptedQty: number,
+  shortQty = 0,
+): { movementId: string; acceptedQty: number; shortQty: number }[] {
+  let accept = acceptedQty
+  let short = shortQty
+  const parts = []
+  const oldestFirst = [...movements].sort((a, b) => a.movedAt.localeCompare(b.movedAt))
+  for (const movement of oldestFirst) {
+    let room = outstandingOf(movement)
+    const a = Math.min(accept, room)
+    room -= a
+    accept -= a
+    const s = Math.min(short, room)
+    short -= s
+    if (a + s > 0) parts.push({ movementId: movement.id, acceptedQty: a, shortQty: s })
+  }
+  return parts
+}
+
+/**
+ * Takes outsourced qty out of each step's pending, per bucket, the way ERP-BE
+ * does before it lets a step log in-house or raise another outsource request
+ * (JobCardChallanRequestService::getClaimedBalance): everything requested and
+ * not taken back in-house, less what the vendor has already sent back
+ * (received or rejected). Without this the page offers Log on qty that is
+ * sitting at a vendor, and ERP-BE refuses it.
+ */
+export function withOutsourceClaims(
+  rows: StepProgress[],
+  isRework: boolean,
+  requests: ChallanRequest[],
+  challans: Challan[],
+): StepProgress[] {
+  // A challan can carry lines for other job cards; matching lines to this job
+  // card's own requests keeps only ours.
+  const lines = challans.flatMap(challan => challan.items)
+  const claimAt = (processId: string) => {
+    const mine = requests.filter(r => r.processId === processId && r.isRework === isRework)
+    const ids = new Set(mine.map(r => r.id))
+    const requested = mine.reduce((sum, r) => sum + r.requestedQty - r.consumedQty, 0)
+    const back = lines
+      .filter(line => ids.has(line.challanRequestId))
+      .reduce((sum, line) => sum + line.receivedQty + line.rejectedQty, 0)
+    return Math.max(requested - back, 0)
+  }
+
+  return rows.map(row => {
+    const outsourcedQty = claimAt(row.step.processId)
+    return { ...row, outsourcedQty, pendingQty: Math.max(row.pendingQty - outsourcedQty, 0) }
+  })
 }
