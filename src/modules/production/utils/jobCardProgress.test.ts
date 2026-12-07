@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import type { JobCardMovement, JobCardRouteStep, ProcessLog } from '@/types/production'
-import { computeJobCardTotals, computeStepProgress } from './jobCardProgress'
+import type {
+  Challan,
+  ChallanRequest,
+  JobCardMovement,
+  JobCardRouteStep,
+  ProcessLog,
+} from '@/types/production'
+import {
+  computeJobCardTotals,
+  computeStepProgress,
+  splitAcceptance,
+  withOutsourceClaims,
+} from './jobCardProgress'
+import type { StepProgress } from './jobCardProgress'
 
 const routes: JobCardRouteStep[] = [
   { id: '1', processId: '10', processName: 'Cutting', sequenceNo: 1 },
@@ -273,5 +285,77 @@ describe('computeJobCardTotals', () => {
 
     expect(totals.completedQty).toBe(0)
     expect(totals.rejectedQty).toBe(0)
+  })
+})
+
+describe('splitAcceptance', () => {
+  const movement = (id: string, movedAt: string, movedQty: number, accepted = 0) =>
+    ({
+      id,
+      movedAt,
+      movedQty,
+      acceptances: accepted
+        ? [
+            {
+              id: `a-${id}`,
+              movementId: id,
+              acceptedQty: accepted,
+              shortQty: 0,
+              acceptedAt: movedAt,
+            },
+          ]
+        : [],
+    }) as unknown as JobCardMovement
+
+  it('spreads the qty across movements oldest first, one acceptance each', () => {
+    // The screenshot case: a rework send-back plus a forward move, 10 each.
+    const movements = [
+      movement('pouring', '2026-12-06T15:35:00Z', 10),
+      movement('send-back', '2026-12-06T15:12:00Z', 10),
+    ]
+    expect(splitAcceptance(movements, 20)).toEqual([
+      { movementId: 'send-back', acceptedQty: 10, shortQty: 0 },
+      { movementId: 'pouring', acceptedQty: 10, shortQty: 0 },
+    ])
+  })
+
+  it('fills accepted first, then short, and skips settled movements', () => {
+    const movements = [
+      movement('done', '2026-12-01T00:00:00Z', 5, 5),
+      movement('m1', '2026-12-02T00:00:00Z', 10),
+      movement('m2', '2026-12-03T00:00:00Z', 10),
+    ]
+    expect(splitAcceptance(movements, 12, 3)).toEqual([
+      { movementId: 'm1', acceptedQty: 10, shortQty: 0 },
+      { movementId: 'm2', acceptedQty: 2, shortQty: 3 },
+    ])
+  })
+})
+
+describe('withOutsourceClaims', () => {
+  const row = { step: { processId: '10' }, pendingQty: 3 } as StepProgress
+  const request = (id: string, requestedQty: number, isRework: boolean, consumedQty = 0) =>
+    ({ id, processId: '10', requestedQty, consumedQty, isRework }) as ChallanRequest
+  const challan = (challanRequestId: string, receivedQty: number, rejectedQty = 0) =>
+    ({ items: [{ challanRequestId, receivedQty, rejectedQty }] }) as unknown as Challan
+
+  it('takes rework qty still at the vendor out of pending (the screenshot case)', () => {
+    // 3 accepted at Cutting, 3 requested for outsourcing: nothing left to log.
+    const [rework] = withOutsourceClaims([row], true, [request('r1', 3, true)], [])
+    expect(rework).toMatchObject({ outsourcedQty: 3, pendingQty: 0 })
+
+    // The regular bucket is untouched by a rework request.
+    const [regular] = withOutsourceClaims([row], false, [request('r1', 3, true)], [])
+    expect(regular).toMatchObject({ outsourcedQty: 0, pendingQty: 3 })
+  })
+
+  it('frees qty once the vendor sends it back or it is taken back in-house', () => {
+    const requests = [request('r1', 3, true, 1)]
+    const [result] = withOutsourceClaims([row], true, requests, [
+      challan('r1', 1, 1),
+      challan('other-job-card', 5),
+    ])
+    // 3 requested − 1 taken back in-house − 2 back from the vendor = 0 claimed.
+    expect(result).toMatchObject({ outsourcedQty: 0, pendingQty: 3 })
   })
 })
